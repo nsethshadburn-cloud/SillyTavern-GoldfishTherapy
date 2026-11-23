@@ -76,7 +76,7 @@ test('dropFrom forgets chapters at or after an edited message', () => {
     assert.equal(memory.through, 11);
 });
 
-test('selectChapters keeps everything that fits, else the newest plus the relevant', () => {
+test('selectChapters keeps everything that fits, else the newest ones, whatever the latest messages say', () => {
     const chapters = [
         { from: 0, to: 9, summary: 'Mira stole the brass key from the warden and hid it in her boot. '.repeat(3), keywords: ['key', 'warden'] },
         { from: 10, to: 19, summary: 'They crossed the river on a ferry and argued about money. '.repeat(3), keywords: ['ferry', 'river'] },
@@ -84,7 +84,8 @@ test('selectChapters keeps everything that fits, else the newest plus the releva
     ];
     assert.equal(selectChapters(chapters, 'anything', 5000).length, 3);
     const picked = selectChapters(chapters, 'She reaches for the key in her boot.', 420);
-    assert.deepEqual(picked.map(c => c.from), [0, 20]);
+    assert.deepEqual(picked.map(c => c.from), [10, 20]);
+    assert.deepEqual(selectChapters(chapters, 'A storm and a barn.', 420), picked, 'the same every turn, so the prompt keeps its beginning');
 });
 
 test('renderMemory is empty until there is something to remember', () => {

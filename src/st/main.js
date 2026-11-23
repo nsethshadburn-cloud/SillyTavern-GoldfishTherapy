@@ -7,9 +7,11 @@ import { Engine } from '../core/engine.js';
 import { normalizeMemory, renderMemory, emptyMemory } from '../core/memory.js';
 import { renderSheet } from '../core/sheet.js';
 import { applyEdits } from '../core/edits.js';
+import { initVoice, applyVoiceSetting, voiceProblem, voiceSpeaking, stopVoice } from './voice.js';
 
 const SHEET_KEY = 'goldfish_therapy_sheet';
 const MEMORY_KEY = 'goldfish_therapy_memory';
+const BRIEF_KEY = 'goldfish_therapy_brief';
 const NAME = 'Goldfish Therapy';
 
 let engine;
@@ -40,10 +42,38 @@ function cast() {
     };
 }
 
-function inject(sheetText, memoryText) {
+function inject(sheetText, memoryText, briefText) {
     const depth = Math.max(0, Math.round(Number(settings().depth)) || 0);
     ST.setExtensionPrompt(SHEET_KEY, sheetText || '', ST.promptTypes.IN_CHAT, depth, false, ST.promptRoles.SYSTEM);
     ST.setExtensionPrompt(MEMORY_KEY, memoryText || '', ST.promptTypes.IN_PROMPT, 0, false, ST.promptRoles.SYSTEM);
+    // After the newest message, right before the model writes.
+    ST.setExtensionPrompt(BRIEF_KEY, briefText || '', ST.promptTypes.IN_CHAT, 0, false, ST.promptRoles.SYSTEM);
+}
+
+/** Shows a small "stop the voice" button on the message box while a reply is being read. */
+function refreshVoiceButton() {
+    let button = document.getElementById('gft_voice_stop');
+    if (!button) {
+        const host = document.getElementById('gft_status') ?? ensureStatusElement();
+        button = document.createElement('div');
+        button.id = 'gft_voice_stop';
+        button.className = 'fa-solid fa-volume-xmark';
+        button.title = 'Stop reading this reply aloud';
+        button.addEventListener('click', () => stopVoice());
+        host.appendChild(button);
+    }
+    button.classList.toggle('gft-show', voiceSpeaking());
+}
+
+function ensureStatusElement() {
+    let el = document.getElementById('gft_status');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'gft_status';
+        el.appendChild(document.createElement('span'));
+        (document.getElementById('form_sheld') ?? document.body).prepend(el);
+    }
+    return el;
 }
 
 async function persist(index, { rerender, save: saveNow }) {
@@ -93,6 +123,21 @@ function patchPromptCopies(copies, fixes) {
     }
 }
 
+/**
+ * Leave out of this prompt the old messages the memory already covers. `copies` is SillyTavern's
+ * list of the chat's non-hidden messages (without the last one during a swipe).
+ */
+function trimPromptCopies(copies, cutoff, kind) {
+    if (!Array.isArray(copies) || cutoff < 0) return 0;
+    let keep = 0;
+    for (let i = cutoff + 1; i < ST.chat.length; i++) if (!ST.chat[i]?.is_system) keep++;
+    if (kind === 'swipe') keep--;
+    const drop = copies.length - keep;
+    if (drop <= 0 || keep <= 0) return 0;
+    copies.splice(0, drop);
+    return drop;
+}
+
 // ---------------- the activity line ----------------
 //
 // A hairline of light on the top edge of the message box: it sweeps while something is being
@@ -103,14 +148,7 @@ let statusTimer = null;
 let lastStatus = null;
 
 function status(text, kind) {
-    let el = document.getElementById('gft_status');
-    if (!el) {
-        el = document.createElement('div');
-        el.id = 'gft_status';
-        el.setAttribute('aria-hidden', 'true');
-        el.appendChild(document.createElement('span'));
-        (document.getElementById('form_sheld') ?? document.body).prepend(el);
-    }
+    const el = ensureStatusElement();
     el.dataset.kind = kind;
     el.classList.add('gft-show');
     clearTimeout(statusTimer);
@@ -208,6 +246,17 @@ const PANEL = `
         <input type="checkbox" id="gft_fix"><span>Fix continuity slips in replies</span>
       </label>
 
+      <label class="checkbox_label" title="Each time Claude updates the notes it also writes two or three plain sentences about your newest message: what happened, what did not, and what is already over. The local model reads them right before it writes.">
+        <input type="checkbox" id="gft_brief"><span>Spell out my newest message for the model</span>
+      </label>
+      <label class="checkbox_label" title="Old messages that the memory already covers are left out of what the local model reads, apart from the newest dozen of them. The model reads less, answers faster, and pays more attention to the notes and to your newest message.">
+        <input type="checkbox" id="gft_trim"><span>Let the memory stand in for old messages</span>
+      </label>
+      <label class="checkbox_label" title="Reads each reply aloud through Chatterbox while it is still being written, starting with the first sentence. Swiping, sending, stopping or deleting silences it at once. Uses the server, voices and narration options already entered in SillyTavern's TTS settings.">
+        <input type="checkbox" id="gft_voice"><span>Read replies aloud (Chatterbox)</span>
+      </label>
+      <div id="gft_voice_note" class="gft-spend"></div>
+
       <div class="gft-row">
         <div><label for="gft_model">Claude model</label><input id="gft_model" class="text_pole" type="text" placeholder="${DEFAULTS.model}"></div>
         <div id="gft_profile_wrap"><label for="gft_profile">Claude connection (for the key)</label><select id="gft_profile" class="text_pole"></select></div>
@@ -250,6 +299,8 @@ function refreshPanel() {
     const fresh = last > 0 && engine.unchecked(ST.chat[last]);
     $('#gft_pending').text(fresh && sheet ? 'The newest reply is not counted yet. It is checked and added when you send your next message.' : '');
     refreshLast();
+    const problem = s.voice ? voiceProblem() : '';
+    $('#gft_voice_note').text(problem || (s.voice ? 'Using the Chatterbox server, voices and narration options from SillyTavern\'s TTS settings. SillyTavern\'s own automatic reading is off while this is on.' : ''));
     const mem = memory();
     $('#gft_memory').text(renderMemory(mem, '', 1e9) || 'Nothing yet. The first memory is written once the chat is long enough.');
 
@@ -274,8 +325,17 @@ function buildPanel() {
     const s = settings();
     $('#gft_enabled').prop('checked', s.enabled).on('change', function () {
         s.enabled = this.checked;
-        if (!s.enabled) inject('', '');
+        if (!s.enabled) inject('', '', '');
         save();
+        applyVoiceSetting();
+    });
+    $('#gft_brief').prop('checked', s.brief).on('change', function () { s.brief = this.checked; save(); });
+    $('#gft_trim').prop('checked', s.trimHistory).on('change', function () { s.trimHistory = this.checked; save(); });
+    $('#gft_voice').prop('checked', s.voice).on('change', function () {
+        s.voice = this.checked;
+        save();
+        applyVoiceSetting({ announce: true });
+        refreshPanel();
     });
     $('#gft_gate').val(s.gateMode).on('change', function () { s.gateMode = this.value; save(); });
     $('#gft_timing').val(s.timing).on('change', function () { s.timing = this.value; save(); });
@@ -341,6 +401,7 @@ export async function start() {
         try {
             const { fixes } = await engine.beforeGenerate(kind);
             patchPromptCopies(_chat, fixes);
+            if (kind !== 'quiet' && kind !== 'impersonate') trimPromptCopies(_chat, engine.historyCutoff(), kind);
         } catch (error) {
             console.error(`[${NAME}] before-generate hook failed`, error);
         }
@@ -359,9 +420,10 @@ export async function start() {
     on(E.MESSAGE_DELETED, length => engine.onDeleted(Number(length)).then(refreshAll));
     on(E.CHAT_CHANGED, () => {
         forgetChatPrompt();
-        inject('', '');
+        inject('', '', '');
         refreshAll();
     });
+    initVoice({ onChange: refreshVoiceButton });
     for (const event of [E.CHARACTER_MESSAGE_RENDERED, E.USER_MESSAGE_RENDERED, E.MESSAGE_SWIPED, E.MORE_MESSAGES_LOADED]) {
         on(event, () => setTimeout(refreshBadges, 50));
     }

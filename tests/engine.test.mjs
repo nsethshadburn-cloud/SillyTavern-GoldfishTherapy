@@ -20,7 +20,7 @@ function rig({ gate = () => true, claude, settings = {} } = {}) {
         cast: () => ({ charName: 'Mira', userName: 'Tom', card: 'A caravan guide in a medieval world.' }),
         gate: async index => { log.gate.push(index); return gate(index, state.chat[index]); },
         claude: async request => { log.claude.push(request); return JSON.stringify(await claude(request, state)); },
-        inject: (sheet, memory) => log.inject.push({ sheet, memory }),
+        inject: (sheet, memory, brief = '') => log.inject.push(brief ? { sheet, memory, brief } : { sheet, memory }),
         persist: async (index, options) => { log.persist.push({ index, ...options }); },
         memory: () => state.memory,
         saveMemory: async () => { },
@@ -237,6 +237,49 @@ test('"after" timing: the reply is not held up by Claude, the notes say they are
     await engine.beforeGenerate('normal');
     assert.match(log.inject.at(-1).sheet, /These are true right now/, 'up-to-date notes are presented as current');
     assert.equal(log.claude.length, 1);
+});
+
+test('the brief about the newest message is asked for, placed before the reply, and never reused for a later message', async () => {
+    let physical = true;
+    const { engine, state, log } = rig({
+        settings: { brief: true, interval: 99 },
+        gate: () => physical,
+        claude: async () => ({ edits: [], sheet: FREE, brief: 'Tom cut the rope. Mira is free. He did not ask her to do anything.' }),
+    });
+    freshReply(state, '*She tugs at the rope.*');
+    state.chat.push(user('*He cuts the rope from her wrists.*'));
+    await engine.beforeGenerate('normal');
+    assert.match(log.claude[0].system, /THE BRIEF/);
+    assert.equal(log.inject[0].brief, '[Before writing: the newest message, read carefully. Tom cut the rope. Mira is free. He did not ask her to do anything.]');
+
+    state.chat.push(bot('"Finally."'));
+    await engine.beforeGenerate('swipe');
+    assert.match(log.inject.at(-1).brief, /Tom cut the rope/, 'a swipe answers the same message, so the same brief applies');
+
+    physical = false;
+    state.chat.push(user('Good.'));
+    await engine.beforeGenerate('normal');
+    assert.equal(log.inject.at(-1).brief, undefined, 'a talk-only turn has no brief rather than an old one');
+    assert.equal(log.claude.length, 1);
+});
+
+test('with the brief switched off, Claude is not asked for one', async () => {
+    const { engine, state, log } = rig({ gate: i => i === 3, claude: async () => ({ sheet: FREE, brief: 'ignored' }) });
+    freshReply(state, '"Please."');
+    state.chat.push(user('*He cuts the rope.*'));
+    await engine.beforeGenerate('normal');
+    assert.doesNotMatch(log.claude[0].system, /THE BRIEF/);
+    assert.equal(log.inject[0].brief, undefined);
+});
+
+test('old messages the memory covers are left to it, and the cut only moves when a chapter is written', () => {
+    const { engine, state } = rig({ settings: { trimHistory: true, overlap: 12 } });
+    assert.equal(engine.historyCutoff(), -1, 'nothing is left out before there is a memory');
+    state.memory = normalizeMemory({ chapters: [{ from: 0, to: 39, summary: 'a' }] });
+    assert.equal(engine.historyCutoff(), 27);
+    const off = rig({ settings: { trimHistory: false } });
+    off.state.memory = normalizeMemory({ chapters: [{ from: 0, to: 39, summary: 'a' }] });
+    assert.equal(off.engine.historyCutoff(), -1);
 });
 
 test('turned off, it injects nothing and calls nothing', async () => {

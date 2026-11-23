@@ -46,6 +46,32 @@
     to { background-position: 190% 0; }
 }
 
+/* Shown on the message box only while a reply is being read aloud. */
+
+#gft_voice_stop {
+    position: absolute;
+    right: 10px;
+    bottom: 6px;
+    display: none;
+    padding: 4px 6px;
+    border-radius: 8px;
+    font-size: 0.85em;
+    cursor: pointer;
+    pointer-events: auto;
+    opacity: 0.55;
+    color: var(--SmartThemeBodyColor);
+    background: var(--SmartThemeBlurTintColor);
+    transition: opacity 0.2s ease;
+}
+
+#gft_voice_stop.gft-show {
+    display: block;
+}
+
+#gft_voice_stop:hover {
+    opacity: 1;
+}
+
 /* A reply that was just fixed: one soft pulse, so the change reads as deliberate. */
 
 #chat .mes.gft-glow {

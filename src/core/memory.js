@@ -54,25 +54,18 @@ export function dropFrom(memory, index) {
  * Pick the chapters to show. All of them when they fit; otherwise the newest one plus
  * the ones that share the most words with the recent messages, in story order.
  */
-export function selectChapters(chapters, recentText, budgetChars) {
-    const total = chapters.reduce((n, c) => n + c.summary.length, 0);
-    if (total <= budgetChars) return chapters.slice();
-    const now = words(recentText);
-    const scored = chapters.map((c, i) => {
-        const pool = new Set([...words(c.summary), ...c.keywords.map(k => k.toLowerCase())]);
-        let overlap = 0;
-        for (const w of now) if (pool.has(w)) overlap++;
-        return { c, i, score: overlap + (i === chapters.length - 1 ? 1000 : 0) + i / (chapters.length * 10) };
-    });
-    scored.sort((a, b) => b.score - a.score);
+export function selectChapters(chapters, _recentText, budgetChars) {
+    // The newest chapters that fit, in story order. The choice must not depend on the newest
+    // messages: this note sits at the top of the prompt, and if it changed every turn the local
+    // model would have to re-read the whole chat every turn (measured: about 4 seconds each time).
     const picked = [];
     let used = 0;
-    for (const s of scored) {
-        if (used + s.c.summary.length > budgetChars && picked.length) continue;
-        picked.push(s);
-        used += s.c.summary.length;
+    for (let i = chapters.length - 1; i >= 0; i--) {
+        if (picked.length && used + chapters[i].summary.length > budgetChars) break;
+        picked.unshift(chapters[i]);
+        used += chapters[i].summary.length;
     }
-    return picked.sort((a, b) => a.i - b.i).map(s => s.c);
+    return picked;
 }
 
 /** The memory note the local model reads. Empty string when there is nothing to say yet. */
@@ -86,7 +79,7 @@ export function renderMemory(memory, recentText, budgetChars) {
         for (const f of facts) lines.push(`- ${f}`);
     }
     if (chapters.length) {
-        lines.push(chapters.length < memory.chapters.length ? 'Earlier in the story (the parts that matter now):' : 'Earlier in the story:');
+        lines.push(chapters.length < memory.chapters.length ? 'Earlier in the story (the most recent parts):' : 'Earlier in the story:');
         for (const c of chapters) lines.push(`- ${c.summary}`);
     }
     return lines.join('\n');

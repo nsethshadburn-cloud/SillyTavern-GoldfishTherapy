@@ -48,12 +48,26 @@ Extensions panel, **Goldfish Therapy**.
 | When to ask Claude | *Only when the local model says something physical happened* is the default. *On every message* skips the local check. |
 | When you send a message and Claude is needed | *Wait for Claude* is the default and the most accurate: the next reply is written from the fixed text and current notes, a few seconds later. *Start the reply right away* removes the wait: the fix and the notes land while the reply is being written, so they only help from the following turn on. |
 | Fix continuity slips in replies | Off means the notes are still kept and shown to the model, but replies are never edited. |
+| Spell out my newest message for the model | Each time Claude updates the notes it also writes two or three plain sentences about your newest message: what happened, what did not, what is already over. The local model reads them right before it writes. Aimed at replies that misread what you just wrote. |
+| Let the memory stand in for old messages | Messages the memory already covers are left out of what the local model reads, apart from the newest dozen of them. The model reads less, answers faster, and the prompt keeps the same beginning for many turns, so KoboldCpp does not re-read the chat every turn. |
+| Read replies aloud (Chatterbox) | See **Voice** below. |
 | Claude model | `claude-haiku-5-5` by default. |
 | Write a memory every N messages | Default 12. The newest 6 messages are never summarized. |
 | Scene notes depth | Where the notes sit in the prompt, counted in messages from the end. Default 1 (just before the newest message). |
 | Scene notes right now | What the model is currently being told. If it is wrong, type what is true into the box under it and press Correct. |
 | Rebuild from the chat | Throws the notes away and works them out again from the last 30 messages. |
 | Memory of this chat | The lasting facts and chapter summaries. *Write memory now* and *Forget this chat's memory* do what they say. |
+
+## Voice
+
+Tick **Read replies aloud (Chatterbox)** and each reply is read through your Chatterbox server while it is still being written:
+
+- The first sentence is sent to Chatterbox as soon as it is complete, and it plays while the rest of the reply is generated and voiced in paragraph-sized pieces.
+- Swiping, sending a message, pressing stop, deleting a message or switching chat silences it at once. The request that was with Chatterbox is cancelled, and nothing from the old reply is played afterwards. A small speaker button on the message box also stops it.
+- It uses what is already entered in SillyTavern's TTS settings: the Chatterbox server address and voice settings, the voice map (a character mapped to "disabled" stays silent), playback speed, and the narration options (dialogue only, quotes only, skip code blocks, skip tags, the regex).
+- SillyTavern's own automatic reading is switched off while this is on, so nothing is read twice, and is switched back on when you turn this off.
+
+Limits: it works with the Chatterbox provider only, reads the character's replies only (not yours, and not a new chat's greeting), uses one voice per character, and is meant for one-on-one chats.
 
 ## What it costs and how long it takes
 

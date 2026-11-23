@@ -22,7 +22,7 @@
 // }
 
 import { extractJson } from './json.js';
-import { normalizeSheet, renderSheet } from './sheet.js';
+import { normalizeSheet, renderSheet, renderBrief } from './sheet.js';
 import { applyEdits } from './edits.js';
 import { dueRange, dropFrom, renderMemory } from './memory.js';
 import { buildAdvance, buildCheck, buildSummarize } from './prompts.js';
@@ -109,15 +109,22 @@ export class Engine {
     // ---------- the sheet ----------
 
     /** Ask Claude for the sheet after messages from..to, starting from `prev` (or from nothing). */
-    async advance(prev, from, to, correction = '') {
+    async advance(prev, from, to, correction = '', brief = false) {
+        this.lastBrief = '';
         const messages = this.list(from, to);
         if (!messages.length && !correction) return prev;
         const context = prev ? this.list(from - ADVANCE_CONTEXT, from - 1) : [];
-        const prompt = buildAdvance({ cast: this.deps.cast(), sheet: prev, context, messages, correction });
+        const prompt = buildAdvance({ cast: this.deps.cast(), sheet: prev, context, messages, correction, brief });
         const out = extractJson(await this.deps.claude({ ...prompt, label: 'scene notes' }));
         const sheet = normalizeSheet(out?.sheet ?? out);
         if (!sheet) throw new Error(`Claude did not return usable scene notes. ${DECLINED}`);
+        this.lastBrief = brief ? String(out?.brief ?? '').trim() : '';
         return sheet;
+    }
+
+    /** A brief is about the player's newest message, so it is only asked for when that is what came last. */
+    wantsBrief(through) {
+        return Boolean(this.deps.settings().brief) && Boolean(this.deps.chat()[through]?.is_user);
     }
 
     /**
@@ -145,9 +152,9 @@ export class Engine {
                 job: async () => {
                     const guard = this.guard(through);
                     this.deps.status('Writing the scene notes…', 'busy');
-                    const sheet = await this.advance(null, Math.max(0, through - s.rebuildWindow + 1), through);
+                    const sheet = await this.advance(null, Math.max(0, through - s.rebuildWindow + 1), through, '', this.wantsBrief(through));
                     if (guard.gone()) return null;
-                    this.setData(chat[through], { sheet, gate: 'yes' });
+                    this.setData(chat[through], { sheet, gate: 'yes', brief: this.lastBrief });
                     accept();
                     this.deps.status('Scene notes written', 'ok');
                     return sheet;
@@ -175,7 +182,7 @@ export class Engine {
                 }
             }
             if (!physical) {
-                this.setData(chat[through], { sheet: prev, gate: 'no' });
+                this.setData(chat[through], { sheet: prev, gate: 'no', brief: '' });
                 accept();
                 return { sheet: prev };
             }
@@ -206,9 +213,9 @@ export class Engine {
         const chat = this.deps.chat();
         const guard = this.guard(through);
         this.deps.status('Updating the scene notes…', 'busy');
-        const sheet = await this.advance(prev, known + 1, through);
+        const sheet = await this.advance(prev, known + 1, through, '', this.wantsBrief(through));
         if (guard.gone()) return null;
-        this.setData(chat[through], { sheet, gate: 'yes' });
+        this.setData(chat[through], { sheet, gate: 'yes', brief: this.lastBrief });
         accept();
         this.deps.status('Scene notes updated', 'ok');
         return sheet;
@@ -239,6 +246,7 @@ export class Engine {
             context: this.list(reply.index - CHECK_CONTEXT, reply.index - 1),
             reply: this.list(reply.index, reply.index)[0],
             after: this.list(reply.index + 1, through),
+            brief: through > reply.index && this.wantsBrief(through),
         });
         const out = extractJson(await this.deps.claude({ ...prompt, label: 'reply check' }));
         const next = normalizeSheet(out?.sheet);
@@ -254,7 +262,7 @@ export class Engine {
         }
         this.setData(message, patch);
         accept();
-        this.setData(chat[through], { sheet: next, gate: 'yes' });
+        this.setData(chat[through], { sheet: next, gate: 'yes', brief: String(out.brief ?? '').trim() });
         await this.deps.persist(reply.index, { rerender: result.applied.length > 0, save: true });
         if (result.skipped.length) console.warn('[Goldfish Therapy] edits not applied:', result.skipped);
         const n = result.applied.length;
@@ -273,7 +281,7 @@ export class Engine {
         const s = this.deps.settings();
         this.fixes = [];
         if (!s.enabled) {
-            this.deps.inject('', '');
+            this.deps.inject('', '', '');
             return { fixes: [] };
         }
         if (type === 'quiet' || type === 'impersonate') return { fixes: [] };
@@ -312,12 +320,27 @@ export class Engine {
             stale = false;
             failed(error);
         }
-        this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through));
+        // The brief belongs to the newest message only; it is never carried over from an older one.
+        const brief = sheet && !stale && s.brief ? this.data(chat[through])?.brief : '';
+        this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through), renderBrief(brief));
         if (!redo) this.summarizeSoon();
         return { fixes: this.fixes };
     }
 
     // ---------- memory ----------
+
+    /**
+     * Messages up to this index are left out of the prompt, because the memory stands in for them.
+     * It only moves when a new chapter is written, so the prompt keeps the same beginning for many
+     * turns in a row and the local model's cache stays warm. -1 = leave everything in.
+     */
+    historyCutoff() {
+        const s = this.deps.settings();
+        if (!s.enabled || !s.trimHistory) return -1;
+        const memory = this.deps.memory();
+        if (!memory.chapters.length) return -1;
+        return memory.through - s.overlap;
+    }
 
     memoryText(index) {
         const s = this.deps.settings();
@@ -395,7 +418,7 @@ export class Engine {
             // Text the player wrote over a reply is the player's: it is never "fixed".
             if (!message.is_user && !message.is_system) this.setData(message, { checked: true });
         }
-        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate');
+        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate', 'brief');
         await this.forgetMemoryFrom(index);
     }
 
@@ -420,7 +443,7 @@ export class Engine {
         message.mes = edited.original;
         this.clearData(message, 'edited');
         this.setData(message, { checked: true });
-        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate');
+        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate', 'brief');
         await this.deps.persist(index, { rerender: true, save: true });
         return true;
     }

@@ -11,7 +11,13 @@ export const DEFAULTS = Object.freeze({
     fixReplies: true,
     interval: 12,           // summarize once this many messages are old enough
     keepRecent: 6,          // the newest messages are never summarized
-    memoryBudget: 2400,     // characters of chapter summaries shown to the local model
+    memoryBudget: 6000,     // characters of chapter summaries shown to the local model; older chapters are merged to stay under it
+    trimHistory: true,      // messages the memory already covers are left out of the prompt, apart from `overlap` of them
+    overlap: 12,            // how many already-summarized messages stay in the prompt in full
+    brief: true,            // Claude also writes a short "what just happened" note for the next reply
+    voice: false,           // read replies aloud through Chatterbox, piece by piece, with SillyTavern's TTS settings
+    voiceTookOverAutoRead: false,   // SillyTavern's own auto-read was on when the voice was switched on, and is to be restored
+    settingsVersion: 0,
     depth: 1,               // where the scene notes sit, counted in messages from the end of the chat
     rebuildWindow: 30,      // how many recent messages Claude reads when it has no notes yet
     spend: { month: '', usd: 0, calls: 0, unpriced: 0 },
@@ -23,6 +29,11 @@ export function settings() {
     const s = all[MODULE];
     for (const [key, value] of Object.entries(DEFAULTS)) {
         if (s[key] === undefined) s[key] = structuredClone(value);
+    }
+    if (s.settingsVersion < 3) {
+        // 0.3.0: the memory note no longer picks chapters per turn, so it can be given more room.
+        if (s.memoryBudget === 2400) s.memoryBudget = DEFAULTS.memoryBudget;
+        s.settingsVersion = 3;
     }
     return s;
 }
@@ -42,6 +53,9 @@ export function engineSettings() {
         interval: int(s.interval, DEFAULTS.interval, 4, 200),
         keepRecent: int(s.keepRecent, DEFAULTS.keepRecent, 2, 50),
         memoryBudget: int(s.memoryBudget, DEFAULTS.memoryBudget, 400, 20000),
+        trimHistory: Boolean(s.trimHistory),
+        overlap: int(s.overlap, DEFAULTS.overlap, 0, 200),
+        brief: Boolean(s.brief),
         rebuildWindow: int(s.rebuildWindow, DEFAULTS.rebuildWindow, 4, 120),
     };
 }

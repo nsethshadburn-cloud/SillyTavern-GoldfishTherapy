@@ -25,12 +25,25 @@ const SHEET_RULES = `Rules for the sheet:
 - Messages marked (player) are the truth of the story, including when the player narrates what happens to another character.
 - Restraints are exact. A restraint that comes off leaves "restraints", and "recent" gets a plain note such as "the collar came off and is no longer on her". A restraint that is loosened but still on stays, with the change described.
 - "holding" is only what is in hand now. Something put down or taken away moves to "things" or to the other person.
-- When the place changes, drop the things left behind and update positions. When time jumps, update "time".
+- "people" holds only who is in the scene right now. Someone who has left, or who was left behind when the scene moved, is removed entirely. When an unnamed person turns out to be a named one, keep one entry under the name.
+- When the place changes, drop the things left behind and update positions. "things" holds at most 6 objects, all in the current place. When time jumps, update "time".
+- "condition" holds at most 4 entries per person: merge old ones ("back whipped raw, soaked with alcohol") and drop what no longer matters.
 - "world" comes from the character card and the story so far. Keep it stable once set.
 - "recent" notes are for the last few messages only: at most 3, newest last. Drop a note once it is old.
 - "position" is posture and location only.
 - Keep every entry literal and at most 12 words. No feelings, no dialogue, no plot.
 - Write compact JSON on one line and leave out any field that is empty. Speed matters: the player is waiting.`;
+
+/** The small model misreads the newest message more often than it forgets old facts. This is for that. */
+function briefRules(cast) {
+    return `THE BRIEF
+Also write "brief": a note of at most 60 words for the small model that will write ${cast.charName}'s next reply. It often misreads the newest message, so make that message impossible to misread. In plain words say:
+- what the newest message from the player actually says happened or was said (who did or said what to whom);
+- anything it rules in or out that is easy to miss (how hard, whether anyone was hurt, whether a sound was made, what was not asked for and not done);
+- which actions are finished, so the reply does not narrate them again or continue them.
+What the player writes about ${cast.charName} herself (what she knows, feels or does) is true and belongs in the brief.
+Do not suggest what ${cast.charName} should say or do next. Do not add anything the messages do not say.`;
+}
 
 function clip(text, max = MAX_MESSAGE_CHARS) {
     const s = String(text ?? '').trim();
@@ -51,14 +64,14 @@ function castBlock(cast) {
 }
 
 /** Bring the sheet up to date with new messages (or build it from nothing). */
-export function buildAdvance({ cast, sheet, context, messages, correction = '' }) {
+export function buildAdvance({ cast, sheet, context, messages, correction = '', brief = false }) {
     const system = `You keep the continuity record for a roleplay between a human player and an AI-written character. You never write story text and never comment on the story. Your whole job is a small, exact record of the physical state of the scene, so the story stays consistent.
 
 ${SHEET_FORMAT}
 
 ${SHEET_RULES}
-
-Reply with JSON only: {"sheet": { ... }}`;
+${brief ? `\n${briefRules(cast)}\n` : ''}
+Reply with JSON only: {"sheet": { ... }${brief ? ', "brief": "..."' : ''}}`;
     const parts = [castBlock(cast)];
     parts.push(sheet ? `CURRENT SHEET (true before the new messages):\n${JSON.stringify(sheet)}` : 'There is no sheet yet. Build it from the messages below.');
     if (context.length) parts.push(`EARLIER MESSAGES (context only, already counted in the sheet):\n${transcript(context)}`);
@@ -73,7 +86,7 @@ Reply with JSON only: {"sheet": { ... }}`;
  * `after` holds the messages that followed the reply (usually the player's next one): they are
  * never edited, only folded into the sheet.
  */
-export function buildCheck({ cast, sheet, context, reply, after = [] }) {
+export function buildCheck({ cast, sheet, context, reply, after = [], brief = false }) {
     const system = `You are the continuity editor for a roleplay between a human player and an AI-written character (${cast.charName}). A small local model writes ${cast.charName}'s replies and it loses track of physical facts. You check one of its replies against the record and repair it with the smallest possible edits. You never judge the story's content or style.
 
 WHAT COUNTS AS AN ERROR
@@ -101,9 +114,9 @@ Sometimes the messages that came after the reply are shown too. They are already
 ${SHEET_FORMAT}
 
 ${SHEET_RULES}
-
+${brief ? `\n${briefRules(cast)}\n` : ''}
 Reply with JSON only:
-{"edits": [{"find": "...", "replace": "...", "why": "..."}], "sheet": { the sheet as it stands after the last message shown, with your edits applied }}`;
+{"edits": [{"find": "...", "replace": "...", "why": "..."}], "sheet": { the sheet as it stands after the last message shown, with your edits applied }${brief ? ', "brief": "..."' : ''}}`;
     const parts = [
         castBlock(cast),
         `SHEET (true before the reply):\n${JSON.stringify(sheet)}`,
