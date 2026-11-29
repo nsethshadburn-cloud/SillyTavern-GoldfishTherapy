@@ -27,7 +27,9 @@ const SHEET_RULES = `Rules for the sheet:
 - "holding" is only what is in hand now. Something put down or taken away moves to "things" or to the other person.
 - "people" holds only who is in the scene right now. Someone who has left, or who was left behind when the scene moved, is removed entirely. When an unnamed person turns out to be a named one, keep one entry under the name.
 - When the place changes, drop the things left behind and update positions. "things" holds at most 6 objects, all in the current place. When time jumps, update "time".
-- "condition" holds at most 4 entries per person: merge old ones ("back whipped raw, soaked with alcohol") and drop what no longer matters.
+- "condition" is only for what still limits or marks the body NOW, at most 3 entries per person. A passing effect (tased, winded, dizzy, out of breath, shaking, muscles locked, crying) is dropped as soon as the story moves on from it, and always after a few messages. A lasting injury (a wound, a broken bone) stays, written by what remains of it ("back sore from the taser"), not by the moment it happened.
+- When time passes (minutes of talk, a ride, a sleep, a new day): clear every passing effect, rewrite positions from the newest message, and keep in "holding" only what the story still shows in that person's hands. People do not carry a pen, a cup or a snack into the next scene unless the story says so.
+- The sheet is only the scene as it is now. Never carry an entry forward just because it was there before: each entry must still be true after the newest message.
 - "world" comes from the character card and the story so far. Keep it stable once set.
 - "recent" notes are for the last few messages only: at most 3, newest last. Drop a note once it is old.
 - "position" is posture and location only.
@@ -37,12 +39,17 @@ const SHEET_RULES = `Rules for the sheet:
 /** The small model misreads the newest message more often than it forgets old facts. This is for that. */
 function briefRules(cast) {
     return `THE BRIEF
-Also write "brief": a note of at most 60 words for the small model that will write ${cast.charName}'s next reply. It often misreads the newest message, so make that message impossible to misread. In plain words say:
-- what the newest message from the player actually says happened or was said (who did or said what to whom);
-- anything it rules in or out that is easy to miss (how hard, whether anyone was hurt, whether a sound was made, what was not asked for and not done);
-- which actions are finished, so the reply does not narrate them again or continue them.
-What the player writes about ${cast.charName} herself (what she knows, feels or does) is true and belongs in the brief.
-Do not suggest what ${cast.charName} should say or do next. Do not add anything the messages do not say.`;
+Also write "brief": at most 40 words restating the LAST message shown, and only that message, for the small model that will write ${cast.charName}'s next reply. Say plainly who did or said what to whom in it, including what it says about ${cast.charName} herself.
+The brief is a restatement, never an instruction. It contains no "do not", no "keep", no "should", no advice, and nothing about earlier messages, injuries, restraints or what may happen next. The story must stay free to move: never tell the writer to hold a character still, in place, quiet or waiting.`;
+}
+
+/** What the long-term memory knows, so Claude does not mistake an absent person or an old event for an invention. */
+function storyBlock(story) {
+    if (!story || (!story.facts?.length && !story.chapters?.length)) return '';
+    const lines = ['STORY SO FAR (true background; these people, places and events exist even when the sheet does not list them):'];
+    for (const f of story.facts ?? []) lines.push(`- ${f}`);
+    for (const c of story.chapters ?? []) lines.push(`- Earlier: ${c}`);
+    return lines.join('\n');
 }
 
 function clip(text, max = MAX_MESSAGE_CHARS) {
@@ -64,7 +71,7 @@ function castBlock(cast) {
 }
 
 /** Bring the sheet up to date with new messages (or build it from nothing). */
-export function buildAdvance({ cast, sheet, context, messages, correction = '', brief = false }) {
+export function buildAdvance({ cast, sheet, context, messages, correction = '', brief = false, story = null }) {
     const system = `You keep the continuity record for a roleplay between a human player and an AI-written character. You never write story text and never comment on the story. Your whole job is a small, exact record of the physical state of the scene, so the story stays consistent.
 
 ${SHEET_FORMAT}
@@ -73,6 +80,7 @@ ${SHEET_RULES}
 ${brief ? `\n${briefRules(cast)}\n` : ''}
 Reply with JSON only: {"sheet": { ... }${brief ? ', "brief": "..."' : ''}}`;
     const parts = [castBlock(cast)];
+    if (storyBlock(story)) parts.push(storyBlock(story));
     parts.push(sheet ? `CURRENT SHEET (true before the new messages):\n${JSON.stringify(sheet)}` : 'There is no sheet yet. Build it from the messages below.');
     if (context.length) parts.push(`EARLIER MESSAGES (context only, already counted in the sheet):\n${transcript(context)}`);
     if (messages.length) parts.push(`NEW MESSAGES:\n${transcript(messages)}`);
@@ -86,7 +94,7 @@ Reply with JSON only: {"sheet": { ... }${brief ? ', "brief": "..."' : ''}}`;
  * `after` holds the messages that followed the reply (usually the player's next one): they are
  * never edited, only folded into the sheet.
  */
-export function buildCheck({ cast, sheet, context, reply, after = [], brief = false }) {
+export function buildCheck({ cast, sheet, context, reply, after = [], brief = false, story = null }) {
     const system = `You are the continuity editor for a roleplay between a human player and an AI-written character (${cast.charName}). A small local model writes ${cast.charName}'s replies and it loses track of physical facts. You check one of its replies against the record and repair it with the smallest possible edits. You never judge the story's content or style.
 
 WHAT COUNTS AS AN ERROR
@@ -96,7 +104,11 @@ WHAT COUNTS AS AN ERROR
 4. Made-up things: an object, piece of furniture or item of clothing that was never established and that she touches, uses, holds or treats as important. Ordinary background that fits the place (a tree in a forest, a counter in a kitchen) is fine when it is only scenery.
 5. Wrong world: technology, brands, religion or other details that cannot exist in the world described on the sheet.
 
-NOT ERRORS, leave alone: emotions, dialogue, opinions, repetition, pacing, word choice, anything the sheet is silent about that is plausible. When the reply carries through an action the player's character had already started in the previous message, accept it and record it.
+NOT ERRORS, leave alone: emotions, dialogue, opinions, repetition, pacing, word choice, anything the sheet is silent about that is plausible.
+- The sheet lists only who and what is in the scene right now. A person, place or past event that the reply mentions, asks about or remembers is NEVER an error for being missing from the sheet. People are never "made up" for being absent.
+- "condition" entries (pain, soreness, having been tased or hit earlier, fear, exhaustion) never make an action impossible. Only a restraint, or an injury that plainly rules the action out, does. She may stand, walk, speak and act while hurt.
+- When the scene has moved on (time passed, a new place), the reply may move with it. Do not hold a reply to an old position or an old passing effect.
+- Do not polish. If you are not sure it is an error, it is not: leave it. When the reply carries through an action the player's character had already started in the previous message, accept it and record it.
 
 HOW TO EDIT
 - Each edit replaces one exact piece of the reply. "find" must be copied character for character from the reply, long enough to be unique, and as short as the fix allows.
@@ -117,10 +129,9 @@ ${SHEET_RULES}
 ${brief ? `\n${briefRules(cast)}\n` : ''}
 Reply with JSON only:
 {"edits": [{"find": "...", "replace": "...", "why": "..."}], "sheet": { the sheet as it stands after the last message shown, with your edits applied }${brief ? ', "brief": "..."' : ''}}`;
-    const parts = [
-        castBlock(cast),
-        `SHEET (true before the reply):\n${JSON.stringify(sheet)}`,
-    ];
+    const parts = [castBlock(cast)];
+    if (storyBlock(story)) parts.push(storyBlock(story));
+    parts.push(`SHEET (true before the reply):\n${JSON.stringify(sheet)}`);
     if (context.length) parts.push(`RECENT MESSAGES (already counted in the sheet):\n${transcript(context)}`);
     parts.push(`THE REPLY TO CHECK:\n${transcript([reply])}`);
     if (after.length) parts.push(`MESSAGES AFTER THE REPLY (not to be edited, only folded into the sheet):\n${transcript(after)}`);

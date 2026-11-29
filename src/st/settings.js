@@ -14,7 +14,7 @@ export const DEFAULTS = Object.freeze({
     memoryBudget: 6000,     // characters of chapter summaries shown to the local model; older chapters are merged to stay under it
     trimHistory: true,      // messages the memory already covers are left out of the prompt, apart from `overlap` of them
     overlap: 12,            // how many already-summarized messages stay in the prompt in full
-    brief: true,            // Claude also writes a short "what just happened" note for the next reply
+    brief: false,           // experimental: Claude also restates the newest message for the next reply
     voice: false,           // read replies aloud through Chatterbox, piece by piece, with SillyTavern's TTS settings
     voiceTookOverAutoRead: false,   // SillyTavern's own auto-read was on when the voice was switched on, and is to be restored
     settingsVersion: 0,
@@ -34,6 +34,11 @@ export function settings() {
         // 0.3.0: the memory note no longer picks chapters per turn, so it can be given more room.
         if (s.memoryBudget === 2400) s.memoryBudget = DEFAULTS.memoryBudget;
         s.settingsVersion = 3;
+    }
+    if (s.settingsVersion < 4) {
+        // 0.3.1: the brief told the model to hold the scene still and made replies stale. Off unless chosen again.
+        s.brief = false;
+        s.settingsVersion = 4;
     }
     return s;
 }

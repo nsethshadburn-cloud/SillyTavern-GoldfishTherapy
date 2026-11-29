@@ -127,8 +127,11 @@ function patchPromptCopies(copies, fixes) {
  * Leave out of this prompt the old messages the memory already covers. `copies` is SillyTavern's
  * list of the chat's non-hidden messages (without the last one during a swipe).
  */
-function trimPromptCopies(copies, cutoff, kind) {
+function trimPromptCopies(copies, cutoff, kind, contextSize) {
     if (!Array.isArray(copies) || cutoff < 0) return 0;
+    // While the whole chat still fits comfortably, the model reads all of it: nothing is hidden early.
+    const tokens = copies.reduce((n, c) => n + String(c?.mes ?? '').length + 20, 0) / 3.2;
+    if (!(contextSize > 0) || tokens < contextSize * 0.6) return 0;
     let keep = 0;
     for (let i = cutoff + 1; i < ST.chat.length; i++) if (!ST.chat[i]?.is_system) keep++;
     if (kind === 'swipe') keep--;
@@ -246,10 +249,10 @@ const PANEL = `
         <input type="checkbox" id="gft_fix"><span>Fix continuity slips in replies</span>
       </label>
 
-      <label class="checkbox_label" title="Each time Claude updates the notes it also writes two or three plain sentences about your newest message: what happened, what did not, and what is already over. The local model reads them right before it writes.">
-        <input type="checkbox" id="gft_brief"><span>Spell out my newest message for the model</span>
+      <label class="checkbox_label" title="Experimental, off by default. Claude restates your newest message in a sentence or two and the local model reads that right before it writes. An earlier version of this made replies stiff, so try it with care.">
+        <input type="checkbox" id="gft_brief"><span>Restate my newest message for the model (experimental)</span>
       </label>
-      <label class="checkbox_label" title="Old messages that the memory already covers are left out of what the local model reads, apart from the newest dozen of them. The model reads less, answers faster, and pays more attention to the notes and to your newest message.">
+      <label class="checkbox_label" title="Only once a chat is too long to fit: old messages that the memory already covers are left out of what the local model reads, apart from the newest dozen of them. While the whole chat fits, the model reads all of it.">
         <input type="checkbox" id="gft_trim"><span>Let the memory stand in for old messages</span>
       </label>
       <label class="checkbox_label" title="Reads each reply aloud through Chatterbox while it is still being written, starting with the first sentence. Swiping, sending, stopping or deleting silences it at once. Uses the server, voices and narration options already entered in SillyTavern's TTS settings.">
@@ -401,7 +404,7 @@ export async function start() {
         try {
             const { fixes } = await engine.beforeGenerate(kind);
             patchPromptCopies(_chat, fixes);
-            if (kind !== 'quiet' && kind !== 'impersonate') trimPromptCopies(_chat, engine.historyCutoff(), kind);
+            if (kind !== 'quiet' && kind !== 'impersonate') trimPromptCopies(_chat, engine.historyCutoff(), kind, Number(_contextSize) || 0);
         } catch (error) {
             console.error(`[${NAME}] before-generate hook failed`, error);
         }

@@ -114,6 +114,12 @@ test('prompts carry the sheet, the cast and the reply', () => {
     assert.doesNotMatch(check.user, /MESSAGES AFTER THE REPLY/);
     const withNext = buildCheck({ cast, sheet, context: [], reply: { index: 4, name: 'Mira', isUser: false, text: 'She waves.' }, after: [{ index: 5, name: 'Tom', isUser: true, text: 'He waves back.' }] });
     assert.match(withNext.user, /THE REPLY TO CHECK:[\s\S]*MESSAGES AFTER THE REPLY[\s\S]*\[#5 Tom \(player\)\]\nHe waves back\./);
+    const withStory = buildCheck({ cast, sheet, context: [], reply: { index: 4, name: 'Mira', isUser: false, text: 'She asks about Rook.' }, story: { facts: ['Rook is the warden who locked her up.'], chapters: ['Rook took her keys.'] } });
+    assert.match(withStory.user, /STORY SO FAR[\s\S]*- Rook is the warden who locked her up\.\n- Earlier: Rook took her keys\./, 'the editor knows people who are not in the scene');
+    assert.match(withStory.system, /People are never "made up" for being absent/);
+    assert.match(withStory.system, /never make an action impossible/);
+    const briefed = buildAdvance({ cast, sheet, context: [], messages: [{ index: 5, name: 'Tom', isUser: true, text: 'Go.' }], brief: true });
+    assert.match(briefed.system, /never an instruction/);
     const advance = buildAdvance({ cast, sheet: null, context: [], messages: [{ index: 0, name: 'Tom', isUser: true, text: 'He unties her.' }] });
     assert.match(advance.user, /There is no sheet yet/);
     assert.match(advance.user, /\[#0 Tom \(player\)\]/);

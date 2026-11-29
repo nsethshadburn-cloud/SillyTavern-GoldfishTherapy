@@ -114,12 +114,18 @@ export class Engine {
         const messages = this.list(from, to);
         if (!messages.length && !correction) return prev;
         const context = prev ? this.list(from - ADVANCE_CONTEXT, from - 1) : [];
-        const prompt = buildAdvance({ cast: this.deps.cast(), sheet: prev, context, messages, correction, brief });
+        const prompt = buildAdvance({ cast: this.deps.cast(), sheet: prev, context, messages, correction, brief, story: this.story() });
         const out = extractJson(await this.deps.claude({ ...prompt, label: 'scene notes' }));
         const sheet = normalizeSheet(out?.sheet ?? out);
         if (!sheet) throw new Error(`Claude did not return usable scene notes. ${DECLINED}`);
         this.lastBrief = brief ? String(out?.brief ?? '').trim() : '';
         return sheet;
+    }
+
+    /** What the long-term memory holds, for Claude's own background when it writes notes or checks a reply. */
+    story() {
+        const memory = this.deps.memory();
+        return { facts: memory.facts.slice(0, 24), chapters: memory.chapters.slice(-3).map(c => c.summary) };
     }
 
     /** A brief is about the player's newest message, so it is only asked for when that is what came last. */
@@ -247,6 +253,7 @@ export class Engine {
             reply: this.list(reply.index, reply.index)[0],
             after: this.list(reply.index + 1, through),
             brief: through > reply.index && this.wantsBrief(through),
+            story: this.story(),
         });
         const out = extractJson(await this.deps.claude({ ...prompt, label: 'reply check' }));
         const next = normalizeSheet(out?.sheet);
