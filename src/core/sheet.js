@@ -57,12 +57,6 @@ const or = (list, none) => (list.length ? list.join('; ') : none);
  * The note the local model reads. Empty lists are spelled out ("Restraints: none")
  * because a model that isn't told someone is free tends to assume they are not.
  */
-/** The note about the newest message, placed right before the model writes. */
-export function renderBrief(brief) {
-    const text = String(brief ?? '').replace(/\s+/g, ' ').trim().slice(0, 700);
-    return text ? `[Before writing: the newest message, read carefully. ${text}]` : '';
-}
-
 export function renderSheet(stored, { stale = false } = {}) {
     const sheet = normalizeSheet(stored); // stored sheets may come from an older version
     if (!sheet) return '';

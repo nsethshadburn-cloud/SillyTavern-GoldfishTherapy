@@ -4,6 +4,7 @@
 import { ST } from './st.js';
 import { settings, claudeProfile, recordSpend, DEFAULTS } from './settings.js';
 import { GATE_PAUSE, gateQuestion, parseGate } from '../core/prompts.js';
+import { openThinkingWith } from '../core/read.js';
 
 // ---------------- The local one-word check ----------------
 //
@@ -16,12 +17,39 @@ const GATE_GRAMMAR = 'root ::= "YES" | "NO"';
 const RIDE_MAX_TAIL = 6;
 
 let captured = null;   // { prompt, forIndex, chatId }: the last real chat prompt, and which message it was written for
-let expecting = null;  // { forIndex, chatId }: set when a real reply is about to be generated
+let expecting = null;  // { forIndex, chatId, thought }: set when a real reply is about to be generated
 let gateCall = null;   // { prefix } while one of our own checks is in flight
 
-/** Called from the generate interceptor: the next prompt SillyTavern builds is a real chat prompt. */
-export function expectChatPrompt(forIndex) {
-    expecting = { forIndex, chatId: ST.chatId };
+/**
+ * Called from the generate interceptor: the next prompt SillyTavern builds is a real chat prompt.
+ * `thought` is text to open the model's thinking with (see thinkingOpener), or ''.
+ */
+export function expectChatPrompt(forIndex, thought = '') {
+    expecting = { forIndex, chatId: ST.chatId, thought };
+}
+
+const TEXT_APIS = new Set(['textgenerationwebui', 'kobold', 'koboldhorde', 'novel']);
+
+/** Text-completion backends are the ones where Response Length is taken out of the context. */
+export function usesResponseLength() {
+    return TEXT_APIS.has(ST.mainApi);
+}
+
+/**
+ * With a reasoning model set up the usual way (reasoning auto-parse on, and "Start Reply With" set
+ * to the reasoning prefix), the prompt ends inside the model's thinking block. Text added there is
+ * read by the model as the start of its own thoughts: it carries on from it, closes the block and
+ * writes, and SillyTavern files the thinking away exactly as before.
+ * @returns {string} the reasoning prefix the prompt will end with, or '' when this setup does not apply
+ */
+export function thinkingOpener() {
+    const power = ST.powerUser;
+    const reasoning = power?.reasoning;
+    if (!reasoning?.auto_parse || !reasoning.prefix || !reasoning.suffix) return '';
+    if (!TEXT_APIS.has(ST.mainApi)) return '';
+    const prefix = ST.substituteParams(String(reasoning.prefix));
+    const startWith = ST.substituteParams(String(power.user_prompt_bias ?? ''));
+    return prefix.trim() && startWith.trimEnd().endsWith(prefix.trimEnd()) ? prefix : '';
 }
 
 export function forgetChatPrompt() {
@@ -37,7 +65,13 @@ export function onCombinePrompts(eventData) {
         return;
     }
     if (expecting) {
-        captured = { prompt: eventData.prompt, ...expecting };
+        // Remembered without the read: the one-word check rides on the chat itself.
+        captured = { prompt: eventData.prompt, forIndex: expecting.forIndex, chatId: expecting.chatId };
+        if (expecting.thought) {
+            const opened = openThinkingWith(eventData.prompt, thinkingOpener(), expecting.thought);
+            if (opened) eventData.prompt = opened;
+            else console.warn('[Goldfish Therapy] the prompt did not end inside the thinking block, so this reply is written without the read');
+        }
         expecting = null;
     }
 }

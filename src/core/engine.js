@@ -10,11 +10,11 @@
 // deps = {
 //   chat():            the live message array
 //   chatId():          changes when the user opens another chat
-//   settings():        { enabled, gateMode: 'local'|'always', timing: 'before'|'after', fixReplies, interval, keepRecent, memoryBudget, rebuildWindow }
+//   settings():        { enabled, gateMode: 'local'|'always', timing: 'before'|'after', fixReplies, read, readWait, trimHistory, interval, keepRecent, memoryBudget, rebuildWindow }
 //   cast():            { charName, userName, card }
 //   gate(index):       Promise<boolean>  the local model's one-word check on one message
 //   claude({system, user, label}): Promise<string>
-//   inject(sheetText, memoryText): put the notes into the next prompt
+//   inject(sheetText, memoryText, read): put the notes and the read into the next prompt
 //   persist(index, {rerender, save}): Promise  after a message's text or data changed
 //   memory():          the chat's memory object (mutable)
 //   saveMemory():      Promise
@@ -22,13 +22,19 @@
 // }
 
 import { extractJson } from './json.js';
-import { normalizeSheet, renderSheet, renderBrief } from './sheet.js';
+import { normalizeSheet, renderSheet } from './sheet.js';
 import { applyEdits } from './edits.js';
 import { dueRange, dropFrom, renderMemory } from './memory.js';
-import { buildAdvance, buildCheck, buildSummarize } from './prompts.js';
+import { buildAdvance, buildCheck, buildRead, buildSummarize } from './prompts.js';
+import { cleanRead, messageTokens } from './read.js';
 
 const CHECK_CONTEXT = 6;
 const ADVANCE_CONTEXT = 4;
+// How many messages Claude reads to say where the story stands.
+const READ_CONTEXT = 14;
+// When the chat no longer fits, old messages are cut so that what is left fills this share of the
+// room. The rest is room to grow, so the cut stays put for many turns.
+const HISTORY_FILL = 0.85;
 const MAX_CHAPTERS_PER_PASS = 5;
 // More new messages than this at once (a chat opened half way, a failed turn) go straight to Claude.
 const MAX_GATED = 3;
@@ -41,7 +47,9 @@ function reason(error) {
 
 export class Engine {
     constructor(deps) {
-        this.deps = deps;
+        // The last thing said about what is going on, so the read can add to it instead of hiding it.
+        this.said = null;
+        this.deps = { ...deps, status: (text, kind) => { this.said = { text, kind }; deps.status(text, kind); } };
         this.lock = Promise.resolve();
         this.memLock = Promise.resolve();
         this.fixes = [];
@@ -109,16 +117,14 @@ export class Engine {
     // ---------- the sheet ----------
 
     /** Ask Claude for the sheet after messages from..to, starting from `prev` (or from nothing). */
-    async advance(prev, from, to, correction = '', brief = false) {
-        this.lastBrief = '';
+    async advance(prev, from, to, correction = '') {
         const messages = this.list(from, to);
         if (!messages.length && !correction) return prev;
         const context = prev ? this.list(from - ADVANCE_CONTEXT, from - 1) : [];
-        const prompt = buildAdvance({ cast: this.deps.cast(), sheet: prev, context, messages, correction, brief, story: this.story() });
+        const prompt = buildAdvance({ cast: this.deps.cast(), sheet: prev, context, messages, correction, story: this.story() });
         const out = extractJson(await this.deps.claude({ ...prompt, label: 'scene notes' }));
         const sheet = normalizeSheet(out?.sheet ?? out);
         if (!sheet) throw new Error(`Claude did not return usable scene notes. ${DECLINED}`);
-        this.lastBrief = brief ? String(out?.brief ?? '').trim() : '';
         return sheet;
     }
 
@@ -126,11 +132,6 @@ export class Engine {
     story() {
         const memory = this.deps.memory();
         return { facts: memory.facts.slice(0, 24), chapters: memory.chapters.slice(-3).map(c => c.summary) };
-    }
-
-    /** A brief is about the player's newest message, so it is only asked for when that is what came last. */
-    wantsBrief(through) {
-        return Boolean(this.deps.settings().brief) && Boolean(this.deps.chat()[through]?.is_user);
     }
 
     /**
@@ -158,9 +159,9 @@ export class Engine {
                 job: async () => {
                     const guard = this.guard(through);
                     this.deps.status('Writing the scene notes…', 'busy');
-                    const sheet = await this.advance(null, Math.max(0, through - s.rebuildWindow + 1), through, '', this.wantsBrief(through));
+                    const sheet = await this.advance(null, Math.max(0, through - s.rebuildWindow + 1), through);
                     if (guard.gone()) return null;
-                    this.setData(chat[through], { sheet, gate: 'yes', brief: this.lastBrief });
+                    this.setData(chat[through], { sheet, gate: 'yes' });
                     accept();
                     this.deps.status('Scene notes written', 'ok');
                     return sheet;
@@ -188,7 +189,7 @@ export class Engine {
                 }
             }
             if (!physical) {
-                this.setData(chat[through], { sheet: prev, gate: 'no', brief: '' });
+                this.setData(chat[through], { sheet: prev, gate: 'no' });
                 accept();
                 return { sheet: prev };
             }
@@ -219,9 +220,9 @@ export class Engine {
         const chat = this.deps.chat();
         const guard = this.guard(through);
         this.deps.status('Updating the scene notes…', 'busy');
-        const sheet = await this.advance(prev, known + 1, through, '', this.wantsBrief(through));
+        const sheet = await this.advance(prev, known + 1, through);
         if (guard.gone()) return null;
-        this.setData(chat[through], { sheet, gate: 'yes', brief: this.lastBrief });
+        this.setData(chat[through], { sheet, gate: 'yes' });
         accept();
         this.deps.status('Scene notes updated', 'ok');
         return sheet;
@@ -252,7 +253,6 @@ export class Engine {
             context: this.list(reply.index - CHECK_CONTEXT, reply.index - 1),
             reply: this.list(reply.index, reply.index)[0],
             after: this.list(reply.index + 1, through),
-            brief: through > reply.index && this.wantsBrief(through),
             story: this.story(),
         });
         const out = extractJson(await this.deps.claude({ ...prompt, label: 'reply check' }));
@@ -269,12 +269,63 @@ export class Engine {
         }
         this.setData(message, patch);
         accept();
-        this.setData(chat[through], { sheet: next, gate: 'yes', brief: String(out.brief ?? '').trim() });
+        this.setData(chat[through], { sheet: next, gate: 'yes' });
         await this.deps.persist(reply.index, { rerender: result.applied.length > 0, save: true });
         if (result.skipped.length) console.warn('[Goldfish Therapy] edits not applied:', result.skipped);
         const n = result.applied.length;
         this.deps.status(n ? `Fixed ${n} continuity slip${n === 1 ? '' : 's'} in the last reply` : 'The last reply is consistent', 'ok');
         return next;
+    }
+
+    // ---------- the read ----------
+
+    /**
+     * Where the story stands after message `through`, for the model to think from. Asked of Claude
+     * once per message and kept on it, so a swipe or a regenerate gets the same read at no cost.
+     * Never throws: a reply written without a read is only as good as it was before.
+     */
+    readFor(through) {
+        const s = this.deps.settings();
+        const chat = this.deps.chat();
+        const target = chat[through];
+        if (!s.read || !target || target.is_system) return Promise.resolve('');
+        const kept = cleanRead(this.data(target)?.read);
+        if (kept) return Promise.resolve(kept);
+        if (this.reading?.target === target && this.reading.text === target.mes) return this.reading.job;
+
+        const chatId = this.deps.chatId();
+        const text = target.mes;
+        const messages = this.list(through - READ_CONTEXT + 1, through);
+        if (!messages.length || messages[messages.length - 1].index !== through) return Promise.resolve('');
+        const job = (async () => {
+            try {
+                if (!this.said || this.said.kind !== 'busy') this.deps.status('Reading the scene…', 'busy');
+                const prompt = buildRead({ cast: this.deps.cast(), sheet: this.sheetAt(through), messages, story: this.story() });
+                const out = extractJson(await this.deps.claude({ ...prompt, label: 'read' }));
+                const read = cleanRead(out?.read);
+                if (!read) throw new Error(`Claude did not return a usable read. ${DECLINED}`);
+                if (this.deps.chatId() !== chatId || this.deps.chat()[through] !== target || target.mes !== text) return '';
+                this.setData(target, { read });
+                return read;
+            } catch (error) {
+                this.deps.status(`No read of the scene for this reply, so the model thinks it through on its own. ${reason(error)}`, 'warn');
+                return '';
+            } finally {
+                if (this.reading?.job === job) this.reading = null;
+            }
+        })();
+        this.reading = { target, text, job };
+        return job;
+    }
+
+    /** The read, or nothing if Claude takes longer than the player should be kept waiting. It is still kept for a swipe. */
+    readInTime(through) {
+        const limit = Number(this.deps.settings().readWait) || 0;
+        const job = this.readFor(through);
+        if (!(limit > 0)) return job;
+        let timer;
+        const late = new Promise(resolve => { timer = setTimeout(() => resolve(''), limit); });
+        return Promise.race([job, late]).finally(() => clearTimeout(timer));
     }
 
     // ---------- the hook ----------
@@ -298,7 +349,15 @@ export class Engine {
         // counts is the one before it. Nothing worked out for its old text may carry over.
         const redo = type === 'swipe' || type === 'continue';
         const through = redo ? last - 1 : last;
-        if (redo && chat[last]) this.clearData(chat[last], 'sheet', 'edited', 'gate', 'checked');
+        if (redo && chat[last]) this.clearData(chat[last], 'sheet', 'edited', 'gate', 'checked', 'read');
+
+        // Claude reads the scene while the notes are being brought up to date: the two run side by
+        // side, so the wait is the longer of them, not the sum. A continue carries on mid-reply and
+        // gets no read.
+        this.said = null;
+        const wantsRead = type !== 'continue';
+        const asked = wantsRead && Boolean(s.read) && Boolean(chat[through]) && !cleanRead(this.data(chat[through])?.read);
+        const reading = wantsRead ? this.readInTime(through) : Promise.resolve('');
 
         let sheet = null;
         let stale = false;
@@ -327,9 +386,16 @@ export class Engine {
             stale = false;
             failed(error);
         }
-        // The brief belongs to the newest message only; it is never carried over from an older one.
-        const brief = sheet && !stale && s.brief ? this.data(chat[through])?.brief : '';
-        this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through), renderBrief(brief));
+        const read = await reading;
+        this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through), read);
+        if (asked) {
+            // Close the activity line, without hiding what the notes had to say.
+            const said = this.said;
+            const done = 'Read the scene for the next reply';
+            if (read && (!said || said.kind === 'busy')) this.deps.status(done, 'ok');
+            else if (read && said.kind === 'ok') this.deps.status(`${said.text}. ${done}`, 'ok');
+            else if (!read && said?.kind === 'busy') this.deps.status('The read of the scene was not ready in time, so this reply is written without it', 'warn');
+        }
         if (!redo) this.summarizeSoon();
         return { fixes: this.fixes };
     }
@@ -338,15 +404,27 @@ export class Engine {
 
     /**
      * Messages up to this index are left out of the prompt, because the memory stands in for them.
-     * It only moves when a new chapter is written, so the prompt keeps the same beginning for many
-     * turns in a row and the local model's cache stays warm. -1 = leave everything in.
+     * `budget` is roughly how many tokens of chat the prompt has room for. While the whole chat
+     * fits, nothing is left out (-1). After that the cut sits on the end of a memory chapter, as far
+     * back as still fits, so the model reads as much of the real chat as it can hold. It moves a
+     * chapter at a time, every dozen messages or so, which keeps the beginning of the prompt the
+     * same for many turns in a row and the local model's cache warm.
      */
-    historyCutoff() {
+    historyCutoff(budget) {
         const s = this.deps.settings();
-        if (!s.enabled || !s.trimHistory) return -1;
-        const memory = this.deps.memory();
-        if (!memory.chapters.length) return -1;
-        return memory.through - s.overlap;
+        if (!s.enabled || !s.trimHistory || !(budget > 0)) return -1;
+        const chapters = this.deps.memory().chapters;
+        if (!chapters.length) return -1;
+        const chat = this.deps.chat();
+        // from[i] = tokens of messages i and later
+        const from = new Array(chat.length + 2).fill(0);
+        for (let i = chat.length - 1; i >= 0; i--) from[i] = from[i + 1] + messageTokens(chat[i]);
+        if (from[0] <= budget) return -1;
+        const room = budget * HISTORY_FILL;
+        for (const chapter of chapters) {
+            if (from[Math.min(chapter.to + 1, chat.length)] <= room) return chapter.to;
+        }
+        return chapters[chapters.length - 1].to;
     }
 
     memoryText(index) {
@@ -425,7 +503,7 @@ export class Engine {
             // Text the player wrote over a reply is the player's: it is never "fixed".
             if (!message.is_user && !message.is_system) this.setData(message, { checked: true });
         }
-        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate', 'brief');
+        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate', 'read');
         await this.forgetMemoryFrom(index);
     }
 
@@ -450,7 +528,7 @@ export class Engine {
         message.mes = edited.original;
         this.clearData(message, 'edited');
         this.setData(message, { checked: true });
-        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate', 'brief');
+        for (let i = index; i < chat.length; i++) this.clearData(chat[i], 'sheet', 'gate', 'read');
         await this.deps.persist(index, { rerender: true, save: true });
         return true;
     }

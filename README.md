@@ -1,23 +1,35 @@
 # Goldfish Therapy
 
-A SillyTavern add-on for local models that lose track of the scene. It does three things:
+A SillyTavern add-on for local models that lose track of the scene. It does four things:
 
-1. **Scene notes.** A short, exact record of the physical state of the scene (where everyone is, who is tied up and how, what is in whose hands, what just changed) is kept up to date and placed in the prompt, so the local model is told the facts instead of guessing them.
-2. **Reply fixing.** When a reply contradicts the notes or makes something up (using tied hands, a collar that already came off, a pencil from nowhere, a phone in a fantasy world), Claude edits just that part. The original is kept and can be put back with one click.
-3. **Memory.** Every so many messages Claude writes a short chapter summary and a list of lasting facts, and those are fed back into the prompt.
+1. **The read.** Before each reply Claude writes a few plain sentences on where the story stands: where the character is and with whom, what your newest message did, what has already been answered or said, and what is still open. The local model starts its thinking from that, instead of working it out alone and getting it wrong.
+2. **Scene notes.** A short, exact record of the physical state of the scene (where everyone is, who is tied up and how, what is in whose hands, what just changed) is kept up to date and placed in the prompt, so the local model is told the facts instead of guessing them.
+3. **Reply fixing.** When a reply contradicts the notes or makes something up (using tied hands, a collar that already came off, a pencil from nowhere, a phone in a fantasy world), Claude edits just that part. The original is kept and can be put back with one click.
+4. **Memory.** Every so many messages Claude writes a short chapter summary and a list of lasting facts, and those are fed back into the prompt.
 
-Your local model still writes every reply. Claude only does the bookkeeping.
+Your local model still decides what the character does and writes every word of the reply. Claude does the reading and the bookkeeping.
+
+## Why the read
+
+A small model writes well and reads badly. In real chats its mistakes started in its own hidden thinking, before it wrote a word: it answered the wrong speaker, thought the character was still in a place she had left, took a stranger for someone she already knew, acted out again something your message had already finished, and asked for the third time a question that had just been answered. Each reply was then written faithfully from that wrong picture.
+
+So the picture is now drawn for it. With a reasoning model set up the usual way (reasoning auto-parse on, and **Start Reply With** set to the reasoning prefix), the read is placed at the very start of the model's thinking, as if it were its own first thought. It carries on from there, decides what happens, and writes. On other setups the read goes in as a short note right before the model writes.
+
+The read states the situation and nothing else. It never tells the model what the character should do, say or feel.
 
 ## How a turn goes
 
 A fresh reply is never touched. Read it, swipe it, edit it, delete it: nothing happens. A reply counts as accepted when you send your next message, and that is the only moment the add-on works:
 
 1. You send a message.
-2. The local model answers one word, YES or NO, about the reply you just accepted and about your message: did anything physical happen in it? (About 0.3 seconds each.)
-3. If both are NO, the notes stay as they are and Claude is not called.
-4. Otherwise one Claude call does everything: it checks the accepted reply against the notes, fixes it if needed, and brings the notes up to date with the reply and your message. If you went along with something the reply made up (you took the pencil it invented), it stays: your message is the truth of the story.
-5. The local model writes its next reply from the fixed text, the notes and the memory.
-6. Meanwhile, once enough messages have piled up, Claude writes a memory of the older ones.
+2. Claude is asked for the read. This is a short call, and the steps below run at the same time, so the wait is the longer of the two and not the sum.
+3. The local model answers one word, YES or NO, about the reply you just accepted and about your message: did anything physical happen in it? (About 0.3 seconds each.)
+4. If both are NO, the notes stay as they are.
+5. Otherwise a second Claude call checks the accepted reply against the notes, fixes it if needed, and brings the notes up to date with the reply and your message. If you went along with something the reply made up (you took the pencil it invented), it stays: your message is the truth of the story.
+6. The local model writes its next reply from the read, the fixed text, the notes and the memory.
+7. Meanwhile, once enough messages have piled up, Claude writes a memory of the older ones.
+
+A swipe or a regenerate answers the same message, so it gets the same read with no call and no wait.
 
 While it works, a thin line of light sweeps along the top edge of the message box and fades when it is done. A reply that was changed pulses once and gets a small **✂ fixed** tag next to the name: click it to see what changed and why, and to put the original back. The panel shows what it last did.
 
@@ -48,13 +60,14 @@ Extensions panel, **Goldfish Therapy**.
 | When to ask Claude | *Only when the local model says something physical happened* is the default. *On every message* skips the local check. |
 | When you send a message and Claude is needed | *Wait for Claude* is the default and the most accurate: the next reply is written from the fixed text and current notes, a few seconds later. *Start the reply right away* removes the wait: the fix and the notes land while the reply is being written, so they only help from the following turn on. |
 | Fix continuity slips in replies | Off means the notes are still kept and shown to the model, but replies are never edited. |
-| Restate my newest message for the model (experimental) | Off by default. Claude restates your newest message in a sentence or two and the local model reads it right before it writes. The first version of this told the model what not to do and made replies stiff; it is now a plain restatement, but it has not been proven to help. |
-| Let the memory stand in for old messages | Only once a chat is too long to fit in the context. Then messages the memory already covers are left out of what the local model reads, apart from the newest dozen of them, and the prompt keeps the same beginning for many turns, so KoboldCpp does not re-read the chat every turn. While the whole chat fits, the model reads all of it. |
+| Read the scene for the model before each reply | On by default. See **Why the read** above. Off means the model works the scene out on its own, as before. |
+| Let the memory stand in for old messages | Only once a chat is too long to fit in the context. Then the oldest messages that the memory already covers are left out, as few as will make the rest fit, so the model reads as much of the real chat as it can hold. The cut moves a memory chapter at a time, so the prompt keeps the same beginning for many turns and KoboldCpp does not re-read the chat every turn. While the whole chat fits, the model reads all of it. |
 | Read replies aloud (Chatterbox) | See **Voice** below. |
 | Claude model | `claude-haiku-5-5` by default. |
 | Write a memory every N messages | Default 12. The newest 6 messages are never summarized. |
 | Scene notes depth | Where the notes sit in the prompt, counted in messages from the end. Default 1 (just before the newest message). |
 | Scene notes right now | What the model is currently being told. If it is wrong, type what is true into the box under it and press Correct. |
+| Where the story stands | The read the model was last given. If a reply went somewhere odd, this shows what it was told first. |
 | Rebuild from the chat | Throws the notes away and works them out again from the last 30 messages. |
 | Memory of this chat | The lasting facts and chapter summaries. *Write memory now* and *Forget this chat's memory* do what they say. |
 
@@ -74,27 +87,29 @@ Limits: it works with the Chatterbox provider only, reads the character's replie
 Measured on a 26B local model on KoboldCpp and `claude-haiku-5-5`:
 
 - The local one-word check takes about 0.3 seconds and does not disturb KoboldCpp's cache. It is sent as a continuation of the prompt the last reply was written from, so only the new message is new.
-- A Claude call takes 2.5 to 5 seconds.
-- With the default settings, sending a message delays the next reply by one Claude call when the reply before it or your message had something physical in it. A turn that is only talk is not delayed. There is at most one such call per turn, plus the memory call every so many messages, which never holds anything up.
-- Swiping costs nothing: a swipe is written from the notes as they stood before the reply, and no model is asked anything.
-- 14 Claude calls in testing cost under one cent. The panel shows a running estimate for the month.
+- A Claude call for the notes takes 2.5 to 5 seconds. The read is a shorter answer and should come back sooner; it has not been timed on a live setup yet.
+- With the default settings, sending a message waits for the read, and for the notes call too when the reply before it or your message had something physical in it. The two run side by side. If the read is not back within 12 seconds, the reply is written without it.
+- In the chats this was built from, the model spent 4 to 10 seconds of every reply on its own thinking. With most of that thinking handed to it, it should have less left to do, but this is not measured yet.
+- Swiping costs nothing: a swipe is written from the same read and from the notes as they stood before the reply, and no model is asked anything.
+- There are now up to two small Claude calls per turn instead of at most one, plus the memory call every so many messages, which never holds anything up. On `claude-haiku-5-5` that is still a fraction of a cent per turn. The panel shows a running estimate for the month.
 
 In testing the local check got 47 of 52 messages right and never said NO to a physical one. Its mistakes are extra YES answers, which cost one small Claude call each.
 
 ## What it does not do
 
-- It does not stop the model repeating itself or arguing in circles. That is not a state problem.
-- It fixes a reply only after you have moved on from it. What you read first, and what text-to-speech reads, is always the reply as the model wrote it.
+- It does not write the reply and does not pick what the character does. The read tells the model what has already been said and tried, which is what stops most circles, but the next move is still the local model's.
+- It fixes a reply only after you have moved on from it. What you read first, and what text-to-speech reads, is always the reply as the model wrote it. The read is what makes that first version better.
+- If Claude declines to write a read, or is slow, the reply is written without one. Nothing is shown; the panel says so under last activity.
 - It does not fix a reply you edited by hand, or one you put back with *Put the original back*.
 - If Claude declines a message or the call fails, nothing is changed and a red notice says so. Nothing is retried in a loop. The next turn picks the missed reply up.
 - It only reads what the chat says. If the notes are wrong, correct them in the panel.
 
 ## One thing to check in SillyTavern itself
 
-Response Length is taken out of the context before anything else. If it is set to most of the context (for example 10,000 out of 15,000), the model only ever sees the last few messages, and no add-on can fix that. The panel warns when it is over 40 percent.
+Response Length is taken out of the context before anything else. If it is set to most of the context (for example 10,000 out of 15,000), the card, the notes, the memory and the chat have to share what is left, and the model only ever sees the last few messages. Nothing else makes up for that. When it is over 40 percent, a notice comes up the first time you send a message, and the panel shows a warning: click either one to set Response Length to 1500, which is plenty for a thought and a reply.
 
 ## For developers
 
-- `src/core/` has no SillyTavern in it: the scene sheet, the exact-match editor, the memory, the prompts, and the turn logic (`engine.js`), which takes everything it needs through one `deps` object.
+- `src/core/` has no SillyTavern in it: the read, the scene sheet, the exact-match editor, the memory, the prompts, and the turn logic (`engine.js`), which takes everything it needs through one `deps` object.
 - `src/st/` is the wiring: `st.js` is the only file that imports SillyTavern internals.
 - `npm test` runs the core tests and the turn logic against a fake chat, a fake local model and a fake Claude.

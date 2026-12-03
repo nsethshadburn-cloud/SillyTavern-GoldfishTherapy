@@ -16,11 +16,11 @@ function rig({ gate = () => true, claude, settings = {} } = {}) {
     const deps = {
         chat: () => state.chat,
         chatId: () => state.id,
-        settings: () => ({ enabled: true, gateMode: 'local', timing: 'before', fixReplies: true, interval: 4, keepRecent: 2, memoryBudget: 2000, rebuildWindow: 30, ...settings }),
+        settings: () => ({ enabled: true, gateMode: 'local', timing: 'before', fixReplies: true, read: false, readWait: 0, interval: 4, keepRecent: 2, memoryBudget: 2000, rebuildWindow: 30, ...settings }),
         cast: () => ({ charName: 'Mira', userName: 'Tom', card: 'A caravan guide in a medieval world.' }),
         gate: async index => { log.gate.push(index); return gate(index, state.chat[index]); },
         claude: async request => { log.claude.push(request); return JSON.stringify(await claude(request, state)); },
-        inject: (sheet, memory, brief = '') => log.inject.push(brief ? { sheet, memory, brief } : { sheet, memory }),
+        inject: (sheet, memory, read = '') => log.inject.push(read ? { sheet, memory, read } : { sheet, memory }),
         persist: async (index, options) => { log.persist.push({ index, ...options }); },
         memory: () => state.memory,
         saveMemory: async () => { },
@@ -239,47 +239,140 @@ test('"after" timing: the reply is not held up by Claude, the notes say they are
     assert.equal(log.claude.length, 1);
 });
 
-test('the brief about the newest message is asked for, placed before the reply, and never reused for a later message', async () => {
-    let physical = true;
+const READ = 'Mira sits tied on a log at the forest camp with Tom, her captor. He has just cut the rope from her wrists; that is done. She has asked him twice why he is doing this and he has not answered.';
+
+test('the read: Claude says where the story stands, once per message, alongside the notes', async () => {
     const { engine, state, log } = rig({
-        settings: { brief: true, interval: 99 },
-        gate: () => physical,
-        claude: async () => ({ edits: [], sheet: FREE, brief: 'Tom cut the rope. Mira is free. He did not ask her to do anything.' }),
+        settings: { read: true, interval: 99 },
+        gate: () => false,
+        claude: async request => {
+            assert.equal(request.label, 'read');
+            return { read: READ };
+        },
+    });
+    freshReply(state, '"Why are you doing this?"');
+    state.chat.push(user('*He cuts the rope from her wrists.*'));
+    await engine.beforeGenerate('normal');
+    assert.equal(log.claude.length, 1, 'a talk-only turn costs the read and nothing else');
+    assert.match(log.claude[0].user, /NEWEST MESSAGE \(Mira's next reply answers this one\):\n\[#3 Tom \(player\)\]\n\*He cuts the rope/);
+    assert.match(log.claude[0].user, /RECENT MESSAGES[\s\S]*\[#2 Mira \(character\)\]/);
+    assert.match(log.claude[0].user, /SCENE SHEET[\s\S]*wrists tied behind her back/);
+    assert.equal(log.inject[0].read, READ);
+    assert.equal(state.chat[3].extra.goldfish.read, READ, 'the read is kept on the message it answers');
+    assert.deepEqual(log.status.map(x => x.kind), ['busy', 'ok'], 'the activity line is closed again');
+
+    state.chat.push(bot('"Finally."'));
+    await engine.beforeGenerate('swipe');
+    assert.equal(log.claude.length, 1, 'a swipe answers the same message: same read, no call, no wait');
+    assert.equal(log.inject.at(-1).read, READ);
+});
+
+test('the read and the notes are asked for side by side, not one after the other', async () => {
+    const order = [];
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    const { engine, state, log } = rig({
+        settings: { read: true, interval: 99 },
+        claude: async request => {
+            order.push(request.label);
+            if (request.label === 'read') { await held; return { read: READ }; }
+            release();
+            return { edits: [], sheet: FREE };
+        },
     });
     freshReply(state, '*She tugs at the rope.*');
     state.chat.push(user('*He cuts the rope from her wrists.*'));
     await engine.beforeGenerate('normal');
-    assert.match(log.claude[0].system, /THE BRIEF/);
-    assert.equal(log.inject[0].brief, '[Before writing: the newest message, read carefully. Tom cut the rope. Mira is free. He did not ask her to do anything.]');
+    assert.deepEqual(order, ['read', 'reply check'], 'the notes were asked for while the read was still out');
+    assert.equal(log.inject[0].read, READ);
+    assert.match(log.inject[0].sheet, /free to move/);
+    assert.match(log.status.at(-1).text, /The last reply is consistent\. Read the scene/);
+});
 
-    state.chat.push(bot('"Finally."'));
-    await engine.beforeGenerate('swipe');
-    assert.match(log.inject.at(-1).brief, /Tom cut the rope/, 'a swipe answers the same message, so the same brief applies');
-
-    physical = false;
-    state.chat.push(user('Good.'));
+test('when Claude gives no read, the reply is written without one and nothing else is disturbed', async () => {
+    const { engine, state, log } = rig({
+        settings: { read: true, interval: 99 },
+        claude: async request => (request.label === 'read' ? 'I cannot help with that.' : { edits: [], sheet: FREE }),
+    });
+    freshReply(state, '*She tugs at the rope.*');
+    state.chat.push(user('*He cuts the rope from her wrists.*'));
     await engine.beforeGenerate('normal');
-    assert.equal(log.inject.at(-1).brief, undefined, 'a talk-only turn has no brief rather than an old one');
+    assert.equal(log.inject[0].read, undefined);
+    assert.match(log.inject[0].sheet, /free to move/, 'the notes still arrive');
+    assert.equal(state.chat[3].extra.goldfish.read, undefined);
+    assert.ok(log.status.some(x => x.kind === 'warn' && /No read of the scene/.test(x.text)));
+    assert.ok(!log.status.some(x => x.kind === 'error'), 'a missing read is not an alarm');
+});
+
+test('a read that takes too long does not hold the reply up, and is there for the swipe', async () => {
+    let finish;
+    const slow = new Promise(resolve => { finish = resolve; });
+    const { engine, state, log } = rig({
+        settings: { read: true, readWait: 20, interval: 99 },
+        gate: () => false,
+        claude: async () => { await slow; return { read: READ }; },
+    });
+    freshReply(state, '"Why?"');
+    state.chat.push(user('Because.'));
+    await engine.beforeGenerate('normal');
+    assert.equal(log.inject[0].read, undefined, 'the reply goes ahead without it');
+    assert.equal(log.status.at(-1).kind, 'warn');
+    finish();
+    await engine.readFor(3);
+    state.chat.push(bot('"Fine."'));
+    await engine.beforeGenerate('swipe');
+    assert.equal(log.inject.at(-1).read, READ);
     assert.equal(log.claude.length, 1);
 });
 
-test('with the brief switched off, Claude is not asked for one', async () => {
-    const { engine, state, log } = rig({ gate: i => i === 3, claude: async () => ({ sheet: FREE, brief: 'ignored' }) });
-    freshReply(state, '"Please."');
-    state.chat.push(user('*He cuts the rope.*'));
+test('a read is thrown away when its message or an earlier one is edited, and a continue gets none', async () => {
+    let n = 0;
+    const { engine, state, log } = rig({
+        settings: { read: true, interval: 99 },
+        gate: () => false,
+        claude: async () => ({ read: `${READ} (${++n})` }),
+    });
+    freshReply(state, '"Why?"');
+    state.chat.push(user('Because.'));
     await engine.beforeGenerate('normal');
-    assert.doesNotMatch(log.claude[0].system, /THE BRIEF/);
-    assert.equal(log.inject[0].brief, undefined);
+    assert.match(state.chat[3].extra.goldfish.read, /\(1\)$/);
+    await engine.onEdited(3);
+    assert.equal(state.chat[3].extra.goldfish.read, undefined);
+    await engine.beforeGenerate('regenerate');
+    assert.match(log.inject.at(-1).read, /\(2\)$/, 'the edited message is read afresh');
+
+    state.chat.push(bot('"Fine." *She'));
+    await engine.beforeGenerate('continue');
+    assert.equal(log.inject.at(-1).read, undefined);
+    assert.equal(log.claude.length, 2);
 });
 
-test('old messages the memory covers are left to it, and the cut only moves when a chapter is written', () => {
-    const { engine, state } = rig({ settings: { trimHistory: true, overlap: 12 } });
-    assert.equal(engine.historyCutoff(), -1, 'nothing is left out before there is a memory');
-    state.memory = normalizeMemory({ chapters: [{ from: 0, to: 39, summary: 'a' }] });
-    assert.equal(engine.historyCutoff(), 27);
+test('with the read switched off, Claude is not asked for one', async () => {
+    const { engine, state, log } = rig({ gate: () => false, claude: async () => { throw new Error('should not be called'); } });
+    freshReply(state, '"Please."');
+    state.chat.push(user('No.'));
+    await engine.beforeGenerate('normal');
+    assert.equal(log.claude.length, 0);
+    assert.equal(log.inject[0].read, undefined);
+});
+
+test('old messages stay in the prompt while they fit, and are cut a memory chapter at a time when they do not', () => {
+    const { engine, state } = rig({ settings: { trimHistory: true } });
+    // 60 messages of about 100 tokens each
+    for (let i = 0; i < 60; i++) state.chat.push(i % 2 ? bot('b'.repeat(282)) : user('u'.repeat(282)));
+    assert.equal(engine.historyCutoff(3000), -1, 'nothing is left out before there is a memory');
+    state.memory = normalizeMemory({ chapters: [{ from: 0, to: 11, summary: 'a' }, { from: 12, to: 23, summary: 'b' }, { from: 24, to: 35, summary: 'c' }, { from: 36, to: 47, summary: 'd' }] });
+    assert.equal(engine.historyCutoff(7000), -1, 'the whole chat fits: the model reads all of it');
+    assert.equal(engine.historyCutoff(5000), 23, 'the cut goes back as far as still fits, on the end of a chapter');
+    assert.equal(engine.historyCutoff(4300), 23, 'and stays there while the room changes a little');
+    assert.equal(engine.historyCutoff(3000), 35);
+    assert.equal(engine.historyCutoff(500), 47, 'never past what the memory covers');
+    state.chat.push(user('u'.repeat(282)), bot('b'.repeat(282)));
+    assert.equal(engine.historyCutoff(5000), 23, 'new messages do not move it until a chapter\'s worth has built up');
     const off = rig({ settings: { trimHistory: false } });
-    off.state.memory = normalizeMemory({ chapters: [{ from: 0, to: 39, summary: 'a' }] });
-    assert.equal(off.engine.historyCutoff(), -1);
+    off.state.chat.push(...state.chat);
+    off.state.memory = state.memory;
+    assert.equal(off.engine.historyCutoff(500), -1);
 });
 
 test('turned off, it injects nothing and calls nothing', async () => {

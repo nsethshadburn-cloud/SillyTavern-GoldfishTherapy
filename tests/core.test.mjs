@@ -4,7 +4,49 @@ import { extractJson } from '../src/core/json.js';
 import { normalizeSheet, renderSheet } from '../src/core/sheet.js';
 import { applyEdits, tidy } from '../src/core/edits.js';
 import { dueRange, dropFrom, selectChapters, renderMemory, normalizeMemory } from '../src/core/memory.js';
-import { parseGate, buildCheck, buildAdvance } from '../src/core/prompts.js';
+import { parseGate, buildCheck, buildAdvance, buildRead } from '../src/core/prompts.js';
+import { cleanRead, readAsThought, readAsNote, openThinkingWith, messageTokens } from '../src/core/read.js';
+
+test('the read prompt marks the newest message, and gives the sheet and the story as background', () => {
+    const cast = { charName: 'Mira', userName: 'Tom', card: 'A caravan guide.' };
+    const messages = [
+        { index: 7, name: 'Mira', isUser: false, text: '"What are those for?"' },
+        { index: 8, name: 'Doctor', isUser: true, text: 'Vaccines. They are safe.' },
+    ];
+    const p = buildRead({ cast, sheet: { place: 'white room' }, messages, story: { facts: ['Rook locked her up.'], chapters: [] } });
+    assert.match(p.user, /RECENT MESSAGES \(oldest first\):\n\[#7 Mira \(character\)\]\n"What are those for\?"\n\nNEWEST MESSAGE \(Mira's next reply answers this one\):\n\[#8 Doctor \(player\)\]\nVaccines\./);
+    assert.match(p.user, /SCENE SHEET[\s\S]*white room/);
+    assert.match(p.user, /STORY SO FAR[\s\S]*Rook locked her up\./);
+    assert.match(p.system, /never choose Mira's next action or words/);
+    assert.match(p.system, /\{"read": "\.\.\."\}/);
+    const first = buildRead({ cast, sheet: null, messages: messages.slice(1) });
+    assert.doesNotMatch(first.user, /RECENT MESSAGES|SCENE SHEET|STORY SO FAR/);
+});
+
+test('the read is cleaned, and handed over as the start of a thought or as a note', () => {
+    assert.equal(cleanRead('  Mira is in\n the white room   with the doctor.  '), 'Mira is in the white room with the doctor.');
+    assert.equal(cleanRead('No.'), '', 'a few stray words are not a read');
+    assert.equal(cleanRead(null), '');
+    const long = cleanRead(`${'She is in the white room with the doctor. '.repeat(40)}`);
+    assert.ok(long.length <= 1100 && long.endsWith('.'), 'an overlong read is cut at the end of a sentence');
+    assert.equal(readAsThought('Mira is in the white room with the doctor.', 'Mira'), 'Mira is in the white room with the doctor.\nSo what does Mira do now?');
+    assert.equal(readAsThought('', 'Mira'), '');
+    assert.match(readAsNote('Mira is in the white room with the doctor.'), /^\[Where the story stands right now\..*doctor\.\]$/);
+    assert.equal(readAsNote('  '), '');
+});
+
+test('the read goes right after the opened thinking block, and nowhere when the prompt does not end in one', () => {
+    const prefix = '<|channel>thought\n';
+    const prompt = `<|turn>user\nHello<turn|>\n<|turn>model\n${prefix}`;
+    assert.equal(openThinkingWith(prompt, prefix, 'She is home.'), `${prompt}She is home.`);
+    assert.equal(openThinkingWith(prompt.trimEnd(), prefix, 'She is home.'), `${prompt}She is home.`, 'a trimmed prompt gets its line break back');
+    assert.equal(openThinkingWith('<|turn>model\n', prefix, 'She is home.'), null);
+    assert.equal(openThinkingWith(prompt, '', 'She is home.'), null);
+    assert.equal(openThinkingWith(prompt, prefix, ''), null);
+    assert.equal(messageTokens({ mes: 'x'.repeat(320) }), 112);
+    assert.equal(messageTokens({ mes: 'hidden', is_system: true }), 0);
+    assert.equal(messageTokens({ mes: '  ' }), 0);
+});
 
 test('extractJson finds the object inside chatter and code fences', () => {
     assert.deepEqual(extractJson('Sure!\n```json\n{"a": {"b": "x } y"}}\n```\nDone.'), { a: { b: 'x } y' } });
@@ -118,8 +160,6 @@ test('prompts carry the sheet, the cast and the reply', () => {
     assert.match(withStory.user, /STORY SO FAR[\s\S]*- Rook is the warden who locked her up\.\n- Earlier: Rook took her keys\./, 'the editor knows people who are not in the scene');
     assert.match(withStory.system, /People are never "made up" for being absent/);
     assert.match(withStory.system, /never make an action impossible/);
-    const briefed = buildAdvance({ cast, sheet, context: [], messages: [{ index: 5, name: 'Tom', isUser: true, text: 'Go.' }], brief: true });
-    assert.match(briefed.system, /never an instruction/);
     const advance = buildAdvance({ cast, sheet: null, context: [], messages: [{ index: 0, name: 'Tom', isUser: true, text: 'He unties her.' }] });
     assert.match(advance.user, /There is no sheet yet/);
     assert.match(advance.user, /\[#0 Tom \(player\)\]/);

@@ -2,20 +2,27 @@
 
 import { ST, MODULE } from './st.js';
 import { settings, engineSettings, save, connectionProfiles, DEFAULTS } from './settings.js';
-import { localGate, callClaude, expectChatPrompt, forgetChatPrompt, onCombinePrompts, onTextGenSettings } from './llm.js';
+import { localGate, callClaude, expectChatPrompt, forgetChatPrompt, onCombinePrompts, onTextGenSettings, thinkingOpener, usesResponseLength } from './llm.js';
 import { Engine } from '../core/engine.js';
 import { normalizeMemory, renderMemory, emptyMemory } from '../core/memory.js';
 import { renderSheet } from '../core/sheet.js';
 import { applyEdits } from '../core/edits.js';
+import { readAsThought, readAsNote } from '../core/read.js';
 import { initVoice, applyVoiceSetting, voiceProblem, voiceSpeaking, stopVoice } from './voice.js';
 
 const SHEET_KEY = 'goldfish_therapy_sheet';
 const MEMORY_KEY = 'goldfish_therapy_memory';
-const BRIEF_KEY = 'goldfish_therapy_brief';
+const READ_KEY = 'goldfish_therapy_read';
+// Plenty for a thought and a reply; far below the sizes that leave no room for the chat.
+const SANE_RESPONSE_LENGTH = 1500;
 const NAME = 'Goldfish Therapy';
 
 let engine;
 const checkedMemory = new WeakSet();
+// What went into the prompt being built: the read as the opening of the model's thinking (when its
+// setup allows that), and the sizes of the notes, for working out how much chat fits.
+let nextThought = '';
+let injected = { sheet: '', memory: '', read: '' };
 
 // ---------------- what the turn logic needs from SillyTavern ----------------
 
@@ -42,12 +49,64 @@ function cast() {
     };
 }
 
-function inject(sheetText, memoryText, briefText) {
+function inject(sheetText, memoryText, read) {
     const depth = Math.max(0, Math.round(Number(settings().depth)) || 0);
     ST.setExtensionPrompt(SHEET_KEY, sheetText || '', ST.promptTypes.IN_CHAT, depth, false, ST.promptRoles.SYSTEM);
     ST.setExtensionPrompt(MEMORY_KEY, memoryText || '', ST.promptTypes.IN_PROMPT, 0, false, ST.promptRoles.SYSTEM);
-    // After the newest message, right before the model writes.
-    ST.setExtensionPrompt(BRIEF_KEY, briefText || '', ST.promptTypes.IN_CHAT, 0, false, ST.promptRoles.SYSTEM);
+    // The read opens the model's own thinking when its setup allows that (see thinkingOpener).
+    // Otherwise it goes in as a note after the newest message, right before the model writes.
+    nextThought = read && thinkingOpener() ? readAsThought(read, cast().charName) : '';
+    ST.setExtensionPrompt(READ_KEY, read && !nextThought ? readAsNote(read) : '', ST.promptTypes.IN_CHAT, 0, false, ST.promptRoles.SYSTEM);
+    injected = { sheet: sheetText || '', memory: memoryText || '', read: read || '' };
+}
+
+/**
+ * Roughly how many tokens of chat the prompt has room for: the context SillyTavern allows, less
+ * the system prompt, the card, the persona and our own notes, with some slack for what cannot be
+ * seen from here (world info, other add-ons).
+ */
+function chatBudget(contextSize) {
+    if (!(contextSize > 0)) return 0;
+    const power = ST.powerUser ?? {};
+    const character = ST.character ?? {};
+    const system = power.sysprompt?.enabled ? [power.sysprompt.content, power.sysprompt.post_history] : [];
+    const fixed = [...system, character.description, character.personality, character.scenario, character.mes_example,
+        power.persona_description, injected.sheet, injected.memory, injected.read];
+    const overhead = fixed.reduce((n, text) => n + String(text ?? '').length, 0) / 3.2 + 400;
+    return Math.max(contextSize * 0.2, (contextSize - overhead) * 0.9);
+}
+
+// ---------------- Response Length ----------------
+//
+// SillyTavern takes Response Length out of the context before anything else. Set to most of the
+// context, it leaves the model a few dozen messages to read, and nothing else can make up for that.
+
+function responseLengthProblem() {
+    const reserve = ST.responseLength;
+    const context = ST.maxContext;
+    if (!usesResponseLength() || !context || reserve / context <= 0.4) return '';
+    return `Your Response Length is ${reserve} of a ${context}-token context. That much is held back for the reply, so the card, the notes and the whole chat have to fit in the ${context - reserve} tokens that are left, and the model reads only the last few messages.`;
+}
+
+function fixResponseLength() {
+    const slider = $('#amount_gen');
+    if (!slider.length) {
+        toastr.info('Lower Response Length yourself, in the AI Response Configuration panel.', NAME);
+        return;
+    }
+    slider.val(SANE_RESPONSE_LENGTH).trigger('input');
+    toastr.success(`Response Length is now ${ST.responseLength}. The model can read far more of the chat from the next reply on.`, NAME);
+    refreshPanel();
+}
+
+let warnedAboutLength = false;
+
+/** Once per session, when a reply is about to be written with almost no room for the chat. */
+function warnAboutResponseLength() {
+    const problem = responseLengthProblem();
+    if (!problem || warnedAboutLength) return;
+    warnedAboutLength = true;
+    toastr.warning(`${problem} Click here to set it to ${SANE_RESPONSE_LENGTH}.`, NAME, { timeOut: 30000, extendedTimeOut: 15000, onclick: fixResponseLength });
 }
 
 /** Shows a small "stop the voice" button on the message box while a reply is being read. */
@@ -124,14 +183,11 @@ function patchPromptCopies(copies, fixes) {
 }
 
 /**
- * Leave out of this prompt the old messages the memory already covers. `copies` is SillyTavern's
- * list of the chat's non-hidden messages (without the last one during a swipe).
+ * Leave out of this prompt the old messages up to `cutoff`, which the memory covers. `copies` is
+ * SillyTavern's list of the chat's non-hidden messages (without the last one during a swipe).
  */
-function trimPromptCopies(copies, cutoff, kind, contextSize) {
+function trimPromptCopies(copies, cutoff, kind) {
     if (!Array.isArray(copies) || cutoff < 0) return 0;
-    // While the whole chat still fits comfortably, the model reads all of it: nothing is hidden early.
-    const tokens = copies.reduce((n, c) => n + String(c?.mes ?? '').length + 20, 0) / 3.2;
-    if (!(contextSize > 0) || tokens < contextSize * 0.6) return 0;
     let keep = 0;
     for (let i = cutoff + 1; i < ST.chat.length; i++) if (!ST.chat[i]?.is_system) keep++;
     if (kind === 'swipe') keep--;
@@ -231,7 +287,9 @@ const PANEL = `
     </div>
     <div class="inline-drawer-content">
       <label class="checkbox_label"><input type="checkbox" id="gft_enabled"><span>On</span></label>
-      <div id="gft_warning" class="gft-warning"></div>
+      <div id="gft_warning" class="gft-warning"><span id="gft_warning_text"></span>
+        <div class="menu_button gft-btn" id="gft_fix_length">Set Response Length to ${SANE_RESPONSE_LENGTH}</div>
+      </div>
 
       <label for="gft_gate">When to ask Claude</label>
       <select id="gft_gate" class="text_pole">
@@ -249,10 +307,10 @@ const PANEL = `
         <input type="checkbox" id="gft_fix"><span>Fix continuity slips in replies</span>
       </label>
 
-      <label class="checkbox_label" title="Experimental, off by default. Claude restates your newest message in a sentence or two and the local model reads that right before it writes. An earlier version of this made replies stiff, so try it with care.">
-        <input type="checkbox" id="gft_brief"><span>Restate my newest message for the model (experimental)</span>
+      <label class="checkbox_label" title="Before each reply Claude writes a few plain sentences on where the story stands: where she is and with whom, what your newest message did, what has already been answered or said, and what is still open. The local model starts its thinking from that instead of working it out alone. It still decides what she does and writes every word of the reply.">
+        <input type="checkbox" id="gft_read"><span>Read the scene for the model before each reply</span>
       </label>
-      <label class="checkbox_label" title="Only once a chat is too long to fit: old messages that the memory already covers are left out of what the local model reads, apart from the newest dozen of them. While the whole chat fits, the model reads all of it.">
+      <label class="checkbox_label" title="Only once a chat is too long to fit: the oldest messages that the memory already covers are left out, as few as will make the rest fit. While the whole chat fits, the model reads all of it.">
         <input type="checkbox" id="gft_trim"><span>Let the memory stand in for old messages</span>
       </label>
       <label class="checkbox_label" title="Reads each reply aloud through Chatterbox while it is still being written, starting with the first sentence. Swiping, sending, stopping or deleting silences it at once. Uses the server, voices and narration options already entered in SillyTavern's TTS settings.">
@@ -280,6 +338,9 @@ const PANEL = `
         <div class="menu_button gft-btn" id="gft_rebuild" title="Throw the notes away and work them out again from the recent messages.">Rebuild from the chat</div>
       </div>
 
+      <h4>Where the story stands</h4>
+      <pre id="gft_read_text" class="gft-box"></pre>
+
       <h4>Memory of this chat</h4>
       <pre id="gft_memory" class="gft-box"></pre>
       <div class="gft-row">
@@ -301,20 +362,18 @@ function refreshPanel() {
     $('#gft_sheet').text(sheet ? renderSheet(sheet) : 'No notes yet. They are written when the next message is sent.');
     const fresh = last > 0 && engine.unchecked(ST.chat[last]);
     $('#gft_pending').text(fresh && sheet ? 'The newest reply is not counted yet. It is checked and added when you send your next message.' : '');
+    let read = '';
+    for (let i = last; i >= 0 && i >= last - 2 && !read; i--) read = ST.chat[i]?.extra?.goldfish?.read ?? '';
+    $('#gft_read_text').text(read || (s.read ? 'Nothing yet. Claude writes it when you send your next message, and the model thinks on from it.' : 'Switched off.'));
     refreshLast();
     const problem = s.voice ? voiceProblem() : '';
     $('#gft_voice_note').text(problem || (s.voice ? 'Using the Chatterbox server, voices and narration options from SillyTavern\'s TTS settings. SillyTavern\'s own automatic reading is off while this is on.' : ''));
     const mem = memory();
     $('#gft_memory').text(renderMemory(mem, '', 1e9) || 'Nothing yet. The first memory is written once the chat is long enough.');
 
-    const reserve = ST.responseLength;
-    const context = ST.maxContext;
-    const warning = $('#gft_warning');
-    if (context && reserve / context > 0.4) {
-        warning.text(`Heads up: your Response Length is ${reserve} of a ${context}-token context. That leaves only about ${context - reserve} tokens for the card, the notes and the chat itself, so the model sees very few recent messages. Lowering Response Length gives it far more to work with.`).show();
-    } else {
-        warning.hide();
-    }
+    const lengthProblem = responseLengthProblem();
+    $('#gft_warning_text').text(lengthProblem);
+    $('#gft_warning').toggle(Boolean(lengthProblem));
 
     const spend = s.spend;
     const month = new Date().toISOString().slice(0, 7);
@@ -332,7 +391,8 @@ function buildPanel() {
         save();
         applyVoiceSetting();
     });
-    $('#gft_brief').prop('checked', s.brief).on('change', function () { s.brief = this.checked; save(); });
+    $('#gft_read').prop('checked', s.read).on('change', function () { s.read = this.checked; save(); refreshPanel(); });
+    $('#gft_fix_length').on('click', fixResponseLength);
     $('#gft_trim').prop('checked', s.trimHistory).on('change', function () { s.trimHistory = this.checked; save(); });
     $('#gft_voice').prop('checked', s.voice).on('change', function () {
         s.voice = this.checked;
@@ -401,16 +461,20 @@ export async function start() {
     // Runs inside SillyTavern's Generate, just before the prompt is put together.
     globalThis.goldfishTherapyInterceptor = async function (_chat, _contextSize, _abort, type) {
         const kind = type || 'normal';
+        const real = kind !== 'quiet' && kind !== 'impersonate';
+        nextThought = '';
         try {
+            if (real && engineSettings().enabled) warnAboutResponseLength();
             const { fixes } = await engine.beforeGenerate(kind);
             patchPromptCopies(_chat, fixes);
-            if (kind !== 'quiet' && kind !== 'impersonate') trimPromptCopies(_chat, engine.historyCutoff(), kind, Number(_contextSize) || 0);
+            if (real) trimPromptCopies(_chat, engine.historyCutoff(chatBudget(Number(_contextSize) || 0)), kind);
         } catch (error) {
             console.error(`[${NAME}] before-generate hook failed`, error);
         }
-        if (engineSettings().enabled && kind !== 'quiet' && kind !== 'impersonate') {
-            expectChatPrompt((kind === 'swipe' || kind === 'continue') ? ST.chat.length - 1 : ST.chat.length);
+        if (engineSettings().enabled && real) {
+            expectChatPrompt((kind === 'swipe' || kind === 'continue') ? ST.chat.length - 1 : ST.chat.length, nextThought);
         }
+        nextThought = '';
     };
 
     const on = (event, handler) => ST.eventSource.on(event, handler);

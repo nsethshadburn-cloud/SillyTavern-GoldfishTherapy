@@ -24,7 +24,7 @@ const SHEET_RULES = `Rules for the sheet:
 - Record only what the messages establish. Never invent or assume. Leave a field empty when the story has not said.
 - Messages marked (player) are the truth of the story, including when the player narrates what happens to another character.
 - Restraints are exact. A restraint that comes off leaves "restraints", and "recent" gets a plain note such as "the collar came off and is no longer on her". A restraint that is loosened but still on stays, with the change described.
-- "holding" is only what is in hand now. Something put down or taken away moves to "things" or to the other person.
+- "holding" is only what is in hand now. Something put down or taken away moves to "things" or to the other person. Something drawn or picked up for one moment (a weapon during a chase, a pen to sign) leaves "holding" once that moment is over or the scene moves to another place.
 - "people" holds only who is in the scene right now. Someone who has left, or who was left behind when the scene moved, is removed entirely. When an unnamed person turns out to be a named one, keep one entry under the name.
 - When the place changes, drop the things left behind and update positions. "things" holds at most 6 objects, all in the current place. When time jumps, update "time".
 - "condition" is only for what still limits or marks the body NOW, at most 3 entries per person. A passing effect (tased, winded, dizzy, out of breath, shaking, muscles locked, crying) is dropped as soon as the story moves on from it, and always after a few messages. A lasting injury (a wound, a broken bone) stays, written by what remains of it ("back sore from the taser"), not by the moment it happened.
@@ -35,13 +35,6 @@ const SHEET_RULES = `Rules for the sheet:
 - "position" is posture and location only.
 - Keep every entry literal and at most 12 words. No feelings, no dialogue, no plot.
 - Write compact JSON on one line and leave out any field that is empty. Speed matters: the player is waiting.`;
-
-/** The small model misreads the newest message more often than it forgets old facts. This is for that. */
-function briefRules(cast) {
-    return `THE BRIEF
-Also write "brief": at most 40 words restating the LAST message shown, and only that message, for the small model that will write ${cast.charName}'s next reply. Say plainly who did or said what to whom in it, including what it says about ${cast.charName} herself.
-The brief is a restatement, never an instruction. It contains no "do not", no "keep", no "should", no advice, and nothing about earlier messages, injuries, restraints or what may happen next. The story must stay free to move: never tell the writer to hold a character still, in place, quiet or waiting.`;
-}
 
 /** What the long-term memory knows, so Claude does not mistake an absent person or an old event for an invention. */
 function storyBlock(story) {
@@ -71,14 +64,14 @@ function castBlock(cast) {
 }
 
 /** Bring the sheet up to date with new messages (or build it from nothing). */
-export function buildAdvance({ cast, sheet, context, messages, correction = '', brief = false, story = null }) {
+export function buildAdvance({ cast, sheet, context, messages, correction = '', story = null }) {
     const system = `You keep the continuity record for a roleplay between a human player and an AI-written character. You never write story text and never comment on the story. Your whole job is a small, exact record of the physical state of the scene, so the story stays consistent.
 
 ${SHEET_FORMAT}
 
 ${SHEET_RULES}
-${brief ? `\n${briefRules(cast)}\n` : ''}
-Reply with JSON only: {"sheet": { ... }${brief ? ', "brief": "..."' : ''}}`;
+
+Reply with JSON only: {"sheet": { ... }}`;
     const parts = [castBlock(cast)];
     if (storyBlock(story)) parts.push(storyBlock(story));
     parts.push(sheet ? `CURRENT SHEET (true before the new messages):\n${JSON.stringify(sheet)}` : 'There is no sheet yet. Build it from the messages below.');
@@ -94,7 +87,7 @@ Reply with JSON only: {"sheet": { ... }${brief ? ', "brief": "..."' : ''}}`;
  * `after` holds the messages that followed the reply (usually the player's next one): they are
  * never edited, only folded into the sheet.
  */
-export function buildCheck({ cast, sheet, context, reply, after = [], brief = false, story = null }) {
+export function buildCheck({ cast, sheet, context, reply, after = [], story = null }) {
     const system = `You are the continuity editor for a roleplay between a human player and an AI-written character (${cast.charName}). A small local model writes ${cast.charName}'s replies and it loses track of physical facts. You check one of its replies against the record and repair it with the smallest possible edits. You never judge the story's content or style.
 
 WHAT COUNTS AS AN ERROR
@@ -126,9 +119,9 @@ Sometimes the messages that came after the reply are shown too. They are already
 ${SHEET_FORMAT}
 
 ${SHEET_RULES}
-${brief ? `\n${briefRules(cast)}\n` : ''}
+
 Reply with JSON only:
-{"edits": [{"find": "...", "replace": "...", "why": "..."}], "sheet": { the sheet as it stands after the last message shown, with your edits applied }${brief ? ', "brief": "..."' : ''}}`;
+{"edits": [{"find": "...", "replace": "...", "why": "..."}], "sheet": { the sheet as it stands after the last message shown, with your edits applied }}`;
     const parts = [castBlock(cast)];
     if (storyBlock(story)) parts.push(storyBlock(story));
     parts.push(`SHEET (true before the reply):\n${JSON.stringify(sheet)}`);
@@ -154,6 +147,41 @@ Reply with JSON only: {"summary": "...", "keywords": ["..."], "facts": ["..."]}`
     parts.push(`EXISTING LASTING FACTS:\n${facts.length ? facts.map(f => `- ${f}`).join('\n') : '(none yet)'}`);
     if (earlier.length) parts.push(`EARLIER CHAPTERS (for continuity, do not repeat them):\n${earlier.map(s => `- ${s}`).join('\n')}`);
     parts.push(`MESSAGES TO SUMMARIZE:\n${transcript(messages)}`);
+    return { system, user: parts.join('\n\n') };
+}
+
+/**
+ * The read: where the story stands, written for the local model to think from.
+ * `messages` are the recent ones, oldest first; the last of them is the message the reply answers.
+ */
+export function buildRead({ cast, sheet, messages, story = null }) {
+    const c = cast.charName;
+    const system = `A human player and a small local AI model are writing a roleplay together. The model writes ${c}. It writes well and reads badly. Before each reply it thinks to itself, and that is where it goes wrong: it mixes up who said what, forgets where ${c} is and who is in front of ${c}, replays an event the player already narrated as finished, asks again what was just answered, and reuses a line or gesture ${c} has already used several times.
+
+You write the opening of that thinking for it: a short, correct read of where things stand right now. The model carries on from your words, decides what ${c} does, and writes the reply itself. You never write the reply, and you never choose ${c}'s next action or words.
+
+Write the way a careful writer thinks to themself about their character: third person, present tense, plain short sentences, one paragraph. No headings, no lists, no quotation of more than a few words. Cover, in this order, whatever applies:
+1. Where ${c} is and who is there right now, and who each of them is to ${c}, in one sentence. Use names. The player may voice several characters; say which one is speaking in the newest message. If the story has moved (another place, another world, time skipped, someone gone or newly arrived), say so plainly and say what is different here (who is no longer present, what power or tool someone had there and does not have here), because the model tends to stay in the earlier scene. Leave posture out unless it matters.
+2. What the newest message did and said. What it narrates as done is done: say it has already happened, so the reply begins after it. If it asks ${c} something or leaves ${c} something to answer, say what. Read through typos to what the player meant.
+3. What is already settled: what ${c} has been told and so knows, the questions ${c} asked that have been answered, and anything ${c} keeps repeating in the last few replies, in speech or in gesture, with how often (for example "has now asked what the injections are for three times and been told each time", "has threatened him with prison in each of the last four replies and it has not moved him").
+4. What is actually open now: the question nobody has answered, the choice in front of ${c}, what ${c} is in a position to act on. One sentence, stated as the situation.
+Mention ${c}'s feelings only when something has given them reason to change since the last few replies (fear that has had days to wear down, a threat that turned out harmless, kindness shown), and then say what changed in a few words. When nothing has changed them, say nothing about feelings at all.
+
+Rules:
+- Facts only, from the messages, the sheet and the story so far. Never invent an event, an object or a motive. If something is unclear, leave it out. Where the sheet and the newest messages disagree, the messages are right: the sheet may be one message behind.
+- Never tell the writer what ${c} should do, say or feel next, and never forbid anything: no "should", "must", "needs to", "do not", "avoid", "keep". You describe the situation; the writer decides.
+- The story stays free to move. Never describe anyone as having to stay still, stay quiet or wait.
+- At most 110 words. Fewer when little has changed. Speed matters: the player is waiting.
+
+Reply with JSON only: {"read": "..."}`;
+    const parts = [castBlock(cast)];
+    if (storyBlock(story)) parts.push(storyBlock(story));
+    if (sheet) parts.push(`SCENE SHEET (the physical state; it may be one message behind):\n${JSON.stringify(sheet)}`);
+    const earlier = messages.slice(0, -1);
+    const newest = messages.slice(-1);
+    if (earlier.length) parts.push(`RECENT MESSAGES (oldest first):\n${transcript(earlier)}`);
+    parts.push(`NEWEST MESSAGE (${c}'s next reply answers this one):\n${transcript(newest)}`);
+    parts.push('Write the read.');
     return { system, user: parts.join('\n\n') };
 }
 

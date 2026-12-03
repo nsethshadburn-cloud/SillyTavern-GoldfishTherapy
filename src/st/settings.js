@@ -12,9 +12,9 @@ export const DEFAULTS = Object.freeze({
     interval: 12,           // summarize once this many messages are old enough
     keepRecent: 6,          // the newest messages are never summarized
     memoryBudget: 6000,     // characters of chapter summaries shown to the local model; older chapters are merged to stay under it
-    trimHistory: true,      // messages the memory already covers are left out of the prompt, apart from `overlap` of them
-    overlap: 12,            // how many already-summarized messages stay in the prompt in full
-    brief: false,           // experimental: Claude also restates the newest message for the next reply
+    read: true,             // before each reply Claude says where the story stands, and the local model thinks on from that
+    readWait: 12,           // seconds a reply may be held up waiting for the read before it is written without one
+    trimHistory: true,      // once the chat no longer fits, messages the memory covers are left out, as few as will make it fit
     voice: false,           // read replies aloud through Chatterbox, piece by piece, with SillyTavern's TTS settings
     voiceTookOverAutoRead: false,   // SillyTavern's own auto-read was on when the voice was switched on, and is to be restored
     settingsVersion: 0,
@@ -35,10 +35,11 @@ export function settings() {
         if (s.memoryBudget === 2400) s.memoryBudget = DEFAULTS.memoryBudget;
         s.settingsVersion = 3;
     }
-    if (s.settingsVersion < 4) {
-        // 0.3.1: the brief told the model to hold the scene still and made replies stale. Off unless chosen again.
-        s.brief = false;
-        s.settingsVersion = 4;
+    if (s.settingsVersion < 5) {
+        // 0.4.0: the read replaces the brief, and old messages are kept for as long as they fit.
+        delete s.brief;
+        delete s.overlap;
+        s.settingsVersion = 5;
     }
     return s;
 }
@@ -58,9 +59,9 @@ export function engineSettings() {
         interval: int(s.interval, DEFAULTS.interval, 4, 200),
         keepRecent: int(s.keepRecent, DEFAULTS.keepRecent, 2, 50),
         memoryBudget: int(s.memoryBudget, DEFAULTS.memoryBudget, 400, 20000),
+        read: Boolean(s.read),
+        readWait: int(s.readWait, DEFAULTS.readWait, 2, 60) * 1000,
         trimHistory: Boolean(s.trimHistory),
-        overlap: int(s.overlap, DEFAULTS.overlap, 0, 200),
-        brief: Boolean(s.brief),
         rebuildWindow: int(s.rebuildWindow, DEFAULTS.rebuildWindow, 4, 120),
     };
 }
