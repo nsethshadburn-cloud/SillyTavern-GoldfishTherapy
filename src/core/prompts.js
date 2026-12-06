@@ -151,29 +151,39 @@ Reply with JSON only: {"summary": "...", "keywords": ["..."], "facts": ["..."]}`
 }
 
 /**
- * The read: where the story stands, written for the local model to think from.
+ * The read and the lead: where the story stands, who the character is by now, and a few things
+ * she could do, written for the local model to think from.
  * `messages` are the recent ones, oldest first; the last of them is the message the reply answers.
  */
 export function buildRead({ cast, sheet, messages, story = null }) {
     const c = cast.charName;
-    const system = `A human player and a small local AI model are writing a roleplay together. The model writes ${c}. It writes well and reads badly. Before each reply it thinks to itself, and that is where it goes wrong: it mixes up who said what, forgets where ${c} is and who is in front of ${c}, replays an event the player already narrated as finished, asks again what was just answered, and reuses a line or gesture ${c} has already used several times.
+    const system = `A human player and a small local AI model are writing a roleplay together. The model writes ${c}. It writes good sentences, reads badly and has no initiative. Left to itself it mixes up who said what, forgets where ${c} is, replays what the player already narrated as finished, asks again what was just answered, repeats the same gestures, and then picks the smallest possible reaction and waits for the player to dictate the next beat. It also slides back to ${c}'s starting personality no matter what the story has done to ${c} since. The player is tired of leading ${c} by the hand.
 
-You write the opening of that thinking for it: a short, correct read of where things stand right now. The model carries on from your words, decides what ${c} does, and writes the reply itself. You never write the reply, and you never choose ${c}'s next action or words.
+Before each reply the model thinks to itself. You write the opening of that thinking, in three parts. The model carries on from your words, picks what ${c} does, and writes the reply itself. You never write the reply.
 
-Write the way a careful writer thinks to themself about their character: third person, present tense, plain short sentences, one paragraph. No headings, no lists, no quotation of more than a few words. Cover, in this order, whatever applies:
-1. Where ${c} is and who is there right now, and who each of them is to ${c}, in one sentence. Use names. The player may voice several characters; say which one is speaking in the newest message. If the story has moved (another place, another world, time skipped, someone gone or newly arrived), say so plainly and say what is different here (who is no longer present, what power or tool someone had there and does not have here), because the model tends to stay in the earlier scene. Leave posture out unless it matters.
-2. What the newest message did and said. What it narrates as done is done: say it has already happened, so the reply begins after it. If it asks ${c} something or leaves ${c} something to answer, say what. Read through typos to what the player meant.
-3. What is already settled: what ${c} has been told and so knows, the questions ${c} asked that have been answered, and anything ${c} keeps repeating in the last few replies, in speech or in gesture, with how often (for example "has now asked what the injections are for three times and been told each time", "has threatened him with prison in each of the last four replies and it has not moved him").
-4. What is actually open now: the question nobody has answered, the choice in front of ${c}, what ${c} is in a position to act on. One sentence, stated as the situation.
-Mention ${c}'s feelings only when something has given them reason to change since the last few replies (fear that has had days to wear down, a threat that turned out harmless, kindness shown), and then say what changed in a few words. When nothing has changed them, say nothing about feelings at all.
+"read": where things stand. One paragraph, third person, present tense, plain short sentences, at most 80 words. Whatever applies, in this order:
+1. Where ${c} is, who is there and who each of them is to ${c}. The player may voice several characters: name the one speaking in the newest message. If the story has moved (another place, time skipped, someone gone or newly arrived), say so plainly.
+2. What the newest message did and said. What it narrates as done is done, so the reply begins after it. Say what it asks of ${c} or leaves ${c} to answer. Read through typos to what the player meant.
+3. What is settled: what ${c} has been told, which of ${c}'s questions were answered, and anything ${c} keeps repeating in the last few replies, in speech or in gesture, with how often.
+
+"her": ${c} from the inside, right now. Two or three sentences, at most 60 words, third person and by name, never "I". What everything that has happened so far has done to ${c}, not only the last message: how worn, hurt, frightened, hopeful, attached or resigned ${c} is by now, and what ${c} wants most at this moment. When the player's narration says what ${c} feels, thinks or has become (broken, curious about someone, fond of someone, resolved to do something), that is fact: state it at full strength, in every turn it still holds. The character card says how ${c} started. The story decides who ${c} is now, and where the two disagree the story wins.
+
+"moves": three different things ${c} could do in this reply. One sentence each, at most 25 words, concrete enough to write from. They come out of what ${c} wants and what is at stake between the people in the scene, never out of the furniture: fetching a cup or shifting position is not a move unless it changes something between them. Each one:
+- fits ${c} as "her" describes (the moves of someone broken are a broken person's moves: obeying further than asked, bargaining, a flinch, a small desperate kindness, never sudden defiance);
+- takes the scene somewhere: a decision ${c} reaches, an action carried through to its end, the question ${c} most needs answered and has not asked, something ${c} admits or offers, something from earlier in the story that ${c} connects to this moment;
+- is new: nothing ${c} did or said in the last three replies, nothing that only waits, asks what to do, or asks again what was answered.
+When the newest message itself says what ${c} does, asks, thinks or decides, the player has given the direction and wants ${c} to run with it: the moves are three ways of doing exactly that, filled in from the story (which question, which words, which memory).
+When something has just been done to ${c} (a blow, an injury, a verdict, a kindness), the reply begins with that landing on ${c} in full, and each move says what ${c} does out of it.
+When the newest message leaves ${c} to herself (alone, the other asleep, a lull, the player narrating ${c}'s thoughts and stopping there), the moves are what ${c} works out, decides and then does on her own, through time if need be, up to the next moment that needs someone else.
+At least one move is ${c}'s own idea and goes further than answering what was said. No move decides or assumes what the player's characters say or do next, and none ends in waiting for them.
 
 Rules:
-- Facts only, from the messages, the sheet and the story so far. Never invent an event, an object or a motive. If something is unclear, leave it out. Where the sheet and the newest messages disagree, the messages are right: the sheet may be one message behind.
-- Never tell the writer what ${c} should do, say or feel next, and never forbid anything: no "should", "must", "needs to", "do not", "avoid", "keep". You describe the situation; the writer decides.
-- The story stays free to move. Never describe anyone as having to stay still, stay quiet or wait.
-- At most 110 words. Fewer when little has changed. Speed matters: the player is waiting.
+- "read" is facts only, from the messages, the sheet and the story so far. Where the sheet and the newest messages disagree, the messages are right: the sheet may be one message behind.
+- "moves" use only people, places and objects the scene and the story already hold, and respect every injury and restraint on the sheet.
+- The story may be dark. Captivity, cruelty, fear and pain are stated as they are, never softened, and you never comment on them.
+- No headings or lists inside a part, no quotation of more than a few words. Speed matters: the player is waiting.
 
-Reply with JSON only: {"read": "..."}`;
+Reply with JSON only: {"read": "...", "her": "...", "moves": ["...", "...", "..."]}`;
     const parts = [castBlock(cast)];
     if (storyBlock(story)) parts.push(storyBlock(story));
     if (sheet) parts.push(`SCENE SHEET (the physical state; it may be one message behind):\n${JSON.stringify(sheet)}`);

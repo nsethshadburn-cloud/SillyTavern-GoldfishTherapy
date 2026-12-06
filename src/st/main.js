@@ -307,7 +307,7 @@ const PANEL = `
         <input type="checkbox" id="gft_fix"><span>Fix continuity slips in replies</span>
       </label>
 
-      <label class="checkbox_label" title="Before each reply Claude writes a few plain sentences on where the story stands: where she is and with whom, what your newest message did, what has already been answered or said, and what is still open. The local model starts its thinking from that instead of working it out alone. It still decides what she does and writes every word of the reply.">
+      <label class="checkbox_label" title="Before each reply Claude writes where the story stands, who she is by now after everything that has happened, and three different things she could do next. The local model starts its thinking from that, picks one or something better, and writes every word of the reply.">
         <input type="checkbox" id="gft_read"><span>Read the scene for the model before each reply</span>
       </label>
       <label class="checkbox_label" title="Only once a chat is too long to fit: the oldest messages that the memory already covers are left out, as few as will make the rest fit. While the whole chat fits, the model reads all of it.">

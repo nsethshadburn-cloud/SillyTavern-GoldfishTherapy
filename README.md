@@ -2,12 +2,12 @@
 
 A SillyTavern add-on for local models that lose track of the scene. It does four things:
 
-1. **The read.** Before each reply Claude writes a few plain sentences on where the story stands: where the character is and with whom, what your newest message did, what has already been answered or said, and what is still open. The local model starts its thinking from that, instead of working it out alone and getting it wrong.
+1. **The read and the lead.** Before each reply Claude writes three short things: where the story stands (where the character is and with whom, what your newest message did, what has already been answered or said), who she is by now (what the story so far has done to her and what she wants), and three different things she could do next. The local model starts its thinking from that, picks one or finds something better, and writes. It no longer has to work the scene out alone, and it no longer has an excuse to stand there and wait for you.
 2. **Scene notes.** A short, exact record of the physical state of the scene (where everyone is, who is tied up and how, what is in whose hands, what just changed) is kept up to date and placed in the prompt, so the local model is told the facts instead of guessing them.
 3. **Reply fixing.** When a reply contradicts the notes or makes something up (using tied hands, a collar that already came off, a pencil from nowhere, a phone in a fantasy world), Claude edits just that part. The original is kept and can be put back with one click.
 4. **Memory.** Every so many messages Claude writes a short chapter summary and a list of lasting facts, and those are fed back into the prompt.
 
-Your local model still decides what the character does and writes every word of the reply. Claude does the reading and the bookkeeping.
+Your local model still picks what the character does and writes every word of the reply. Claude does the reading, the bookkeeping, and the thinking about what she could do.
 
 ## Why the read
 
@@ -15,7 +15,12 @@ A small model writes well and reads badly. In real chats its mistakes started in
 
 So the picture is now drawn for it. With a reasoning model set up the usual way (reasoning auto-parse on, and **Start Reply With** set to the reasoning prefix), the read is placed at the very start of the model's thinking, as if it were its own first thought. It carries on from there, decides what happens, and writes. On other setups the read goes in as a short note right before the model writes.
 
-The read states the situation and nothing else. It never tells the model what the character should do, say or feel.
+Reading right was not enough. A model that knew exactly where it stood still picked the smallest possible reaction: one gesture, one line, a question back to you. It also kept sliding back to the character card, so a character the story had broken was defiant again two replies later. So the read now comes with a lead:
+
+- **Who she is by now.** What everything so far has done to her, and what she wants this minute. When your narration says she is broken, curious about someone, or has made up her mind, that is stated as fact every turn it still holds. The story wins over the card.
+- **Three moves.** Three different, concrete things she could do in this reply, fitted to who she is now. When your message already says what she does ("she asks what has been on her mind"), the moves are three ways of doing exactly that. When your message leaves her alone, the moves carry the scene forward without you.
+
+The thinking then ends on a short plan (how it lands on her, what she does, what she says, where the reply ends) instead of an open question. On the model this was built with (three replayed turns, together with the system prompt below), its own thinking went from about 1,400 characters to about 300, and the replies from about 60 words to over 100.
 
 ## How a turn goes
 
@@ -60,14 +65,14 @@ Extensions panel, **Goldfish Therapy**.
 | When to ask Claude | *Only when the local model says something physical happened* is the default. *On every message* skips the local check. |
 | When you send a message and Claude is needed | *Wait for Claude* is the default and the most accurate: the next reply is written from the fixed text and current notes, a few seconds later. *Start the reply right away* removes the wait: the fix and the notes land while the reply is being written, so they only help from the following turn on. |
 | Fix continuity slips in replies | Off means the notes are still kept and shown to the model, but replies are never edited. |
-| Read the scene for the model before each reply | On by default. See **Why the read** above. Off means the model works the scene out on its own, as before. |
+| Read the scene for the model before each reply | On by default. This is the read and the lead; see **Why the read** above. Off means the model works the scene out on its own. |
 | Let the memory stand in for old messages | Only once a chat is too long to fit in the context. Then the oldest messages that the memory already covers are left out, as few as will make the rest fit, so the model reads as much of the real chat as it can hold. The cut moves a memory chapter at a time, so the prompt keeps the same beginning for many turns and KoboldCpp does not re-read the chat every turn. While the whole chat fits, the model reads all of it. |
 | Read replies aloud (Chatterbox) | See **Voice** below. |
 | Claude model | `claude-haiku-5-5` by default. |
 | Write a memory every N messages | Default 12. The newest 6 messages are never summarized. |
 | Scene notes depth | Where the notes sit in the prompt, counted in messages from the end. Default 1 (just before the newest message). |
 | Scene notes right now | What the model is currently being told. If it is wrong, type what is true into the box under it and press Correct. |
-| Where the story stands | The read the model was last given. If a reply went somewhere odd, this shows what it was told first. |
+| Where the story stands | The read and the lead the model was last given: where things stand, who she is by now, and the three moves. If a reply went somewhere odd, this shows what it was told first. |
 | Rebuild from the chat | Throws the notes away and works them out again from the last 30 messages. |
 | Memory of this chat | The lasting facts and chapter summaries. *Write memory now* and *Forget this chat's memory* do what they say. |
 
@@ -97,12 +102,18 @@ In testing the local check got 47 of 52 messages right and never said NO to a ph
 
 ## What it does not do
 
-- It does not write the reply and does not pick what the character does. The read tells the model what has already been said and tried, which is what stops most circles, but the next move is still the local model's.
+- It does not write the reply. Claude offers three moves; the local model picks one, or its own, and writes it. If you want her to do something else, say so in your message: your message always wins.
 - It fixes a reply only after you have moved on from it. What you read first, and what text-to-speech reads, is always the reply as the model wrote it. The read is what makes that first version better.
 - If Claude declines to write a read, or is slow, the reply is written without one. Nothing is shown; the panel says so under last activity.
 - It does not fix a reply you edited by hand, or one you put back with *Put the original back*.
 - If Claude declines a message or the call fails, nothing is changed and a red notice says so. Nothing is retried in a loop. The next turn picks the missed reply up.
 - It only reads what the chat says. If the notes are wrong, correct them in the panel.
+
+## The system prompt that goes with it
+
+The lead only helps if the system prompt lets the character use it. A prompt that orders one short beat per turn, no inner thoughts and no outcomes gets exactly that, whatever the lead says. `presets/system-prompt.txt` and `presets/post-history.txt` are the pair this version was tested with: paste the first into the System Prompt box and the second into Post-History Instructions. They ask for two to four short paragraphs, her thoughts in the narration, and one thing of her own in every reply, and they tell the model to trust the read instead of thinking it all through again.
+
+Check the character card too. Rules such as "one beat per turn", "attempts, not outcomes" or "she never breaks" make her passive no matter what else is set.
 
 ## One thing to check in SillyTavern itself
 

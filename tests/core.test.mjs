@@ -5,7 +5,7 @@ import { normalizeSheet, renderSheet } from '../src/core/sheet.js';
 import { applyEdits, tidy } from '../src/core/edits.js';
 import { dueRange, dropFrom, selectChapters, renderMemory, normalizeMemory } from '../src/core/memory.js';
 import { parseGate, buildCheck, buildAdvance, buildRead } from '../src/core/prompts.js';
-import { cleanRead, readAsThought, readAsNote, openThinkingWith, messageTokens } from '../src/core/read.js';
+import { cleanRead, composeRead, readAsThought, readAsNote, openThinkingWith, messageTokens } from '../src/core/read.js';
 
 test('the read prompt marks the newest message, and gives the sheet and the story as background', () => {
     const cast = { charName: 'Mira', userName: 'Tom', card: 'A caravan guide.' };
@@ -17,22 +17,35 @@ test('the read prompt marks the newest message, and gives the sheet and the stor
     assert.match(p.user, /RECENT MESSAGES \(oldest first\):\n\[#7 Mira \(character\)\]\n"What are those for\?"\n\nNEWEST MESSAGE \(Mira's next reply answers this one\):\n\[#8 Doctor \(player\)\]\nVaccines\./);
     assert.match(p.user, /SCENE SHEET[\s\S]*white room/);
     assert.match(p.user, /STORY SO FAR[\s\S]*Rook locked her up\./);
-    assert.match(p.system, /never choose Mira's next action or words/);
-    assert.match(p.system, /\{"read": "\.\.\."\}/);
+    assert.match(p.system, /The story decides who Mira is now/);
+    assert.match(p.system, /three different things Mira could do/);
+    assert.ok(p.system.endsWith('{"read": "...", "her": "...", "moves": ["...", "...", "..."]}'));
     const first = buildRead({ cast, sheet: null, messages: messages.slice(1) });
     assert.doesNotMatch(first.user, /RECENT MESSAGES|SCENE SHEET|STORY SO FAR/);
 });
 
 test('the read is cleaned, and handed over as the start of a thought or as a note', () => {
-    assert.equal(cleanRead('  Mira is in\n the white room   with the doctor.  '), 'Mira is in the white room with the doctor.');
+    assert.equal(cleanRead('  Mira is in the white room   with the doctor.  \n\n  She is worn out. '), 'Mira is in the white room with the doctor.\nShe is worn out.');
     assert.equal(cleanRead('No.'), '', 'a few stray words are not a read');
     assert.equal(cleanRead(null), '');
-    const long = cleanRead(`${'She is in the white room with the doctor. '.repeat(40)}`);
-    assert.ok(long.length <= 1100 && long.endsWith('.'), 'an overlong read is cut at the end of a sentence');
-    assert.equal(readAsThought('Mira is in the white room with the doctor.', 'Mira'), 'Mira is in the white room with the doctor.\nSo what does Mira do now?');
+    const long = cleanRead(`${'She is in the white room with the doctor. '.repeat(60)}`);
+    assert.ok(long.length <= 1900 && long.endsWith('.'), 'an overlong read is cut at the end of a sentence');
+    const thought = readAsThought('Mira is in the white room with the doctor.', 'Mira');
+    assert.ok(thought.startsWith('Mira is in the white room with the doctor.\nMira acts on this without waiting to be led.'));
+    assert.match(thought, /Plan, one short line each/, 'the last line asks for a short plan, so the model decides instead of circling');
     assert.equal(readAsThought('', 'Mira'), '');
-    assert.match(readAsNote('Mira is in the white room with the doctor.'), /^\[Where the story stands right now\..*doctor\.\]$/);
+    assert.match(readAsNote('Mira is in the white room with the doctor.\nShe is worn out.'), /^\[Where the story stands right now\..*doctor\. She is worn out\.\]$/);
     assert.equal(readAsNote('  '), '');
+});
+
+test('the lead is put together from what Claude sent: where things stand, who she is by now, what she could do', () => {
+    const out = { read: ' Mira is in the white room\n with the doctor. ', her: 'Mira is worn down and wants out.', moves: ['Mira asks what is in the vial.', ' ', 'Mira tries the door while his back is turned.', 'Mira offers a trade.', 'A fourth one.'] };
+    assert.equal(composeRead(out, 'Mira'),
+        'Mira is in the white room with the doctor.\nMira is worn down and wants out.\nWhat Mira could do now: (1) Mira asks what is in the vial. (2) Mira tries the door while his back is turned. (3) Mira offers a trade.');
+    assert.equal(composeRead({ read: 'Mira is in the white room with the doctor.' }, 'Mira'), 'Mira is in the white room with the doctor.', 'an old-style read with nothing else still works');
+    assert.equal(composeRead({ her: 'Mira is worn down.', moves: ['Mira asks what is in the vial.'] }, 'Mira'), '', 'no read, no lead');
+    assert.equal(composeRead(null, 'Mira'), '');
+    assert.equal(composeRead('Mira is in the white room\nwith the doctor.', 'Mira'), 'Mira is in the white room with the doctor.');
 });
 
 test('the read goes right after the opened thinking block, and nowhere when the prompt does not end in one', () => {

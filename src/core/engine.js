@@ -26,7 +26,7 @@ import { normalizeSheet, renderSheet } from './sheet.js';
 import { applyEdits } from './edits.js';
 import { dueRange, dropFrom, renderMemory } from './memory.js';
 import { buildAdvance, buildCheck, buildRead, buildSummarize } from './prompts.js';
-import { cleanRead, messageTokens } from './read.js';
+import { cleanRead, composeRead, messageTokens } from './read.js';
 
 const CHECK_CONTEXT = 6;
 const ADVANCE_CONTEXT = 4;
@@ -300,9 +300,10 @@ export class Engine {
         const job = (async () => {
             try {
                 if (!this.said || this.said.kind !== 'busy') this.deps.status('Reading the scene…', 'busy');
-                const prompt = buildRead({ cast: this.deps.cast(), sheet: this.sheetAt(through), messages, story: this.story() });
+                const cast = this.deps.cast();
+                const prompt = buildRead({ cast, sheet: this.sheetAt(through), messages, story: this.story() });
                 const out = extractJson(await this.deps.claude({ ...prompt, label: 'read' }));
-                const read = cleanRead(out?.read);
+                const read = composeRead(out, cast.charName);
                 if (!read) throw new Error(`Claude did not return a usable read. ${DECLINED}`);
                 if (this.deps.chatId() !== chatId || this.deps.chat()[through] !== target || target.mes !== text) return '';
                 this.setData(target, { read });
