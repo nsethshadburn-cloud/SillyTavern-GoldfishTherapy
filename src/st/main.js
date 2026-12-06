@@ -445,6 +445,33 @@ function buildPanel() {
     refreshPanel();
 }
 
+// ---------------- saving the memory ----------------
+//
+// The memory is written in the background and is often ready while a reply is still streaming.
+// Saving it there and then made SillyTavern upload the whole chat, half-written reply included,
+// in the middle of the stream. On a phone that upload competes with the reply and with the calls
+// SillyTavern makes to finish it. So while a reply is being written the save waits: SillyTavern
+// saves the chat itself when the reply is done, and the memory goes with it.
+
+let memoryUnsaved = false;
+
+async function saveMemory() {
+    if (ST.isBusy) {
+        memoryUnsaved = true;
+        return;
+    }
+    ST.saveMetadataDebounced();
+}
+
+function saveMemoryLater() {
+    if (!memoryUnsaved) return;
+    setTimeout(() => {
+        if (!memoryUnsaved || ST.isBusy) return;
+        memoryUnsaved = false;
+        ST.saveMetadataDebounced();
+    }, 4000);
+}
+
 // ---------------- start ----------------
 
 export async function start() {
@@ -458,7 +485,7 @@ export async function start() {
         inject,
         persist,
         memory,
-        saveMemory: async () => ST.saveMetadataDebounced(),
+        saveMemory,
         status,
     });
 
@@ -487,6 +514,8 @@ export async function start() {
     on(E.TEXT_COMPLETION_SETTINGS_READY, onTextGenSettings);
     // A fresh reply is left alone: it is only looked at once the player sends the next message.
     on(E.MESSAGE_RECEIVED, () => setTimeout(refreshAll, 50));
+    on(E.GENERATION_ENDED, saveMemoryLater);
+    on(E.GENERATION_STOPPED, saveMemoryLater);
     on(E.MESSAGE_EDITED, index => engine.onEdited(Number(index)).then(refreshAll));
     on(E.MESSAGE_DELETED, length => engine.onDeleted(Number(length)).then(refreshAll));
     on(E.CHAT_CHANGED, () => {

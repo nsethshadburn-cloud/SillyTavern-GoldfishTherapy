@@ -38,6 +38,9 @@ const HISTORY_FILL = 0.85;
 const MAX_CHAPTERS_PER_PASS = 5;
 // More new messages than this at once (a chat opened half way, a failed turn) go straight to Claude.
 const MAX_GATED = 3;
+// Notes and reads this many messages back are never looked at again. SillyTavern uploads the whole
+// chat on every save, so they are let go instead of riding along forever.
+const KEEP_NOTES = 40;
 
 const DECLINED = 'It may have declined this message.';
 
@@ -277,6 +280,19 @@ export class Engine {
         return next;
     }
 
+    /** Drop the notes and reads kept on old messages. Fixes ("edited") stay, so they can still be undone. */
+    prune(through) {
+        const chat = this.deps.chat();
+        for (let i = Math.min(through - KEEP_NOTES, chat.length - 1); i >= 0; i--) {
+            const d = this.data(chat[i]);
+            if (d) {
+                delete d.sheet;
+                delete d.gate;
+                delete d.read;
+            }
+        }
+    }
+
     // ---------- the read ----------
 
     /**
@@ -389,6 +405,7 @@ export class Engine {
         }
         const read = await reading;
         this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through), read);
+        this.prune(through);
         if (asked) {
             // Close the activity line, without hiding what the notes had to say.
             const said = this.said;

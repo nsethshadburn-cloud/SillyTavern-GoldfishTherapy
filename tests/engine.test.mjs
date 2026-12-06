@@ -442,3 +442,22 @@ test('a correction from the player overrides the notes and leaves a fresh reply 
     assert.equal(state.chat[2].extra.goldfish?.sheet, undefined);
     assert.equal(engine.unchecked(state.chat[2]), true, 'the fresh reply is still checked when the player moves on');
 });
+
+test('notes and reads on old messages are let go, so the chat file does not carry them forever', async () => {
+    const { engine, state } = rig({ gate: () => false, claude: async () => { throw new Error('should not be called'); } });
+    for (let i = 0; i < 30; i++) {
+        state.chat.push(user(`question ${i}`), bot(`"answer ${i}"`));
+        state.chat[state.chat.length - 2].extra.goldfish = { sheet: TIED, gate: 'no', read: `Mira is at the forest camp, turn ${i}, with Tom.` };
+        state.chat[state.chat.length - 1].extra.goldfish = { checked: true };
+    }
+    state.chat[1].extra.goldfish.edited = { original: 'x', edits: [] };
+    state.chat.push(user('And now?'));
+    await engine.beforeGenerate('normal');
+    const last = state.chat.length - 1;
+    assert.equal(state.chat[0].extra.goldfish.sheet, undefined, 'an old message no longer carries notes');
+    assert.equal(state.chat[0].extra.goldfish.read, undefined);
+    assert.equal(state.chat[1].extra.goldfish.checked, true, 'what marks a reply as looked at stays');
+    assert.ok(state.chat[1].extra.goldfish.edited, 'a fix can still be undone');
+    assert.ok(state.chat[last].extra.goldfish.sheet, 'the newest message has the current notes');
+    assert.ok(state.chat[last - 20].extra.goldfish.sheet, 'recent messages keep theirs, for swipes and edits');
+});

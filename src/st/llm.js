@@ -14,6 +14,9 @@ import { openThinkingWith } from '../core/read.js';
 // only the new message and the question are new, and the chat stays cached (measured: 0.16 s).
 
 const GATE_GRAMMAR = 'root ::= "YES" | "NO"';
+// The one-word answer takes a fraction of a second. If the local model has not answered by now it
+// is stuck or busy, and the reply must not hang on it: Claude is asked instead.
+const GATE_TIMEOUT_MS = 8000;
 const RIDE_MAX_TAIL = 6;
 
 let captured = null;   // { prompt, forIndex, chatId }: the last real chat prompt, and which message it was written for
@@ -127,7 +130,9 @@ export async function localGate(index) {
         const prompt = riding.tail.map(m => ({ role: m.is_user ? 'user' : 'assistant', content: String(m.mes), name: m.name }));
         prompt.push({ role: 'system', content: GATE_PAUSE });
         prompt.push({ role: 'user', content: gateQuestion(message.mes) });
-        const text = await ST.generateRaw({ prompt, systemPrompt: '', responseLength: 4, trimNames: false });
+        let timer;
+        const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('the local check took too long')), GATE_TIMEOUT_MS); });
+        const text = await Promise.race([ST.generateRaw({ prompt, systemPrompt: '', responseLength: 4, trimNames: false }), late]).finally(() => clearTimeout(timer));
         const answer = parseGate(withoutThinking(text));
         console.debug(`[Goldfish Therapy] local check on #${index}: ${answer ? 'YES' : 'NO'} (${Date.now() - started} ms)`);
         return answer;
