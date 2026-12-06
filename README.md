@@ -92,8 +92,8 @@ Limits: it works with the Chatterbox provider only, reads the character's replie
 Measured on a 26B local model on KoboldCpp and `claude-haiku-5-5`:
 
 - The local one-word check takes about 0.3 seconds and does not disturb KoboldCpp's cache. It is sent as a continuation of the prompt the last reply was written from, so only the new message is new.
-- A Claude call for the notes takes 2.5 to 5 seconds. The read is a shorter answer and should come back sooner; it has not been timed on a live setup yet.
-- With the default settings, sending a message waits for the read, and for the notes call too when the reply before it or your message had something physical in it. The two run side by side. If the read is not back within 12 seconds, the reply is written without it.
+- A Claude call for the notes takes 2.5 to 5 seconds. The read with its lead took 10 to 15 seconds on a live setup with `claude-haiku-5-5`, nearly all of it Claude thinking before it answers. Since 0.5.1 the prompt tells it to answer straight away; how much that saves has not been timed reliably yet.
+- With the default settings, sending a message waits for the read, and for the notes call too when the reply before it or your message had something physical in it. The two run side by side. If the read is not back within 20 seconds, the reply is written without it.
 - In the chats this was built from, the model spent 4 to 10 seconds of every reply on its own thinking. With most of that thinking handed to it, it should have less left to do, but this is not measured yet.
 - Swiping costs nothing: a swipe is written from the same read and from the notes as they stood before the reply, and no model is asked anything.
 - There are now up to two small Claude calls per turn instead of at most one, plus the memory call every so many messages, which never holds anything up. On `claude-haiku-5-5` that is still a fraction of a cent per turn. The panel shows a running estimate for the month.

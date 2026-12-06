@@ -13,7 +13,7 @@ export const DEFAULTS = Object.freeze({
     keepRecent: 6,          // the newest messages are never summarized
     memoryBudget: 6000,     // characters of chapter summaries shown to the local model; older chapters are merged to stay under it
     read: true,             // before each reply Claude says where the story stands, and the local model thinks on from that
-    readWait: 12,           // seconds a reply may be held up waiting for the read before it is written without one
+    readWait: 20,           // seconds a reply may be held up waiting for the read before it is written without one
     trimHistory: true,      // once the chat no longer fits, messages the memory covers are left out, as few as will make it fit
     voice: false,           // read replies aloud through Chatterbox, piece by piece, with SillyTavern's TTS settings
     voiceTookOverAutoRead: false,   // SillyTavern's own auto-read was on when the voice was switched on, and is to be restored
@@ -40,6 +40,11 @@ export function settings() {
         delete s.brief;
         delete s.overlap;
         s.settingsVersion = 5;
+    }
+    if (s.settingsVersion < 6) {
+        // 0.5.1: the read with its lead measured 10 to 15 seconds on a live setup, so 12 threw half of them away.
+        if (s.readWait === 12) s.readWait = DEFAULTS.readWait;
+        s.settingsVersion = 6;
     }
     return s;
 }

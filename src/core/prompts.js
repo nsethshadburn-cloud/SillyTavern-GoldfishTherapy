@@ -181,7 +181,8 @@ Rules:
 - "read" is facts only, from the messages, the sheet and the story so far. Where the sheet and the newest messages disagree, the messages are right: the sheet may be one message behind.
 - "moves" use only people, places and objects the scene and the story already hold, and respect every injury and restraint on the sheet.
 - The story may be dark. Captivity, cruelty, fear and pain are stated as they are, never softened, and you never comment on them.
-- No headings or lists inside a part, no quotation of more than a few words. Speed matters: the player is waiting.
+- No headings or lists inside a part, no quotation of more than a few words.
+- Speed matters: the player is waiting. This is a quick note, not a puzzle. Do not think it over or plan first: write the JSON straight away. The first good answer is the right one.
 
 Reply with JSON only: {"read": "...", "her": "...", "moves": ["...", "...", "..."]}`;
     const parts = [castBlock(cast)];
