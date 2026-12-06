@@ -16,12 +16,45 @@ const DISABLED_VOICE = 'disabled';
 const VOICES_TTL_MS = 5 * 60 * 1000;
 const FEED_EVERY_MS = 120;
 
+// A mute switch anywhere in the page (another add-on's, a header button) is honoured through one
+// shared flag and one event: localStorage.stVoiceMuted is '1' while muted, and 'st-voice-mute'
+// fires on window with detail.muted whenever it changes.
+const MUTE_KEY = 'stVoiceMuted';
+const MUTE_EVENT = 'st-voice-mute';
+
 let session = null;
 let coming = null;      // { start }: a reply is being generated; `start` is where new text begins in it
 let lastFeed = 0;
 let voices = { endpoint: '', list: null, at: 0 };
 let notify = () => { };
+let muted = false;
 const audio = new Audio();
+
+function storedMute() {
+    try {
+        return localStorage.getItem(MUTE_KEY) === '1';
+    } catch {
+        return Boolean(globalThis.stVoiceMuted);
+    }
+}
+
+/** The voice is switched on but told to keep quiet by a mute switch. */
+export function voiceMuted() {
+    return muted;
+}
+
+/**
+ * Muting means quiet, now: the reply being read is cut off, its request to the voice server is
+ * cancelled and nothing queued for it survives. Unmuting never picks that reply up again: the
+ * voice comes back with the next reply that starts after it.
+ */
+function setMuted(on) {
+    if (muted === Boolean(on)) return;
+    muted = Boolean(on);
+    coming = null;
+    stopVoice();
+    notify();
+}
 
 function tts() {
     return ST.extensionSettings.tts ?? {};
@@ -290,7 +323,11 @@ export function initVoice({ onChange } = {}) {
     if (typeof onChange === 'function') notify = onChange;
     const E = ST.eventTypes;
     const on = (event, handler) => { if (event) ST.eventSource.on(event, handler); };
-    const active = () => voiceOn() && !voiceProblem();
+    const active = () => voiceOn() && !voiceProblem() && !muted;
+
+    muted = storedMute();
+    globalThis.addEventListener?.(MUTE_EVENT, event => setMuted(event?.detail?.muted ?? storedMute()));
+    globalThis.addEventListener?.('storage', event => { if (event?.key === MUTE_KEY) setMuted(storedMute()); });
 
     on(E.GENERATION_STARTED, (type, _options, dryRun) => {
         if (dryRun || type === 'quiet' || type === 'impersonate') return;

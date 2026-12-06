@@ -8,7 +8,7 @@ import { normalizeMemory, renderMemory, emptyMemory } from '../core/memory.js';
 import { renderSheet } from '../core/sheet.js';
 import { applyEdits } from '../core/edits.js';
 import { readAsThought, readAsNote } from '../core/read.js';
-import { initVoice, applyVoiceSetting, voiceProblem, voiceSpeaking, stopVoice } from './voice.js';
+import { initVoice, applyVoiceSetting, voiceProblem, voiceSpeaking, voiceMuted, stopVoice } from './voice.js';
 
 const SHEET_KEY = 'goldfish_therapy_sheet';
 const MEMORY_KEY = 'goldfish_therapy_memory';
@@ -367,7 +367,8 @@ function refreshPanel() {
     $('#gft_read_text').text(read || (s.read ? 'Nothing yet. Claude writes it when you send your next message, and the model thinks on from it.' : 'Switched off.'));
     refreshLast();
     const problem = s.voice ? voiceProblem() : '';
-    $('#gft_voice_note').text(problem || (s.voice ? 'Using the Chatterbox server, voices and narration options from SillyTavern\'s TTS settings. SillyTavern\'s own automatic reading is off while this is on.' : ''));
+    const hushed = s.voice && voiceMuted() ? 'The voice is muted by the mute switch. It reads again from the next reply after you unmute. ' : '';
+    $('#gft_voice_note').text(problem || hushed || (s.voice ? 'Using the Chatterbox server, voices and narration options from SillyTavern\'s TTS settings. SillyTavern\'s own automatic reading is off while this is on.' : ''));
     const mem = memory();
     $('#gft_memory').text(renderMemory(mem, '', 1e9) || 'Nothing yet. The first memory is written once the chat is long enough.');
 

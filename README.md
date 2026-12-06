@@ -85,6 +85,8 @@ Tick **Read replies aloud (Chatterbox)** and each reply is read through your Cha
 - It uses what is already entered in SillyTavern's TTS settings: the Chatterbox server address and voice settings, the voice map (a character mapped to "disabled" stays silent), playback speed, and the narration options (dialogue only, quotes only, skip code blocks, skip tags, the regex).
 - SillyTavern's own automatic reading is switched off while this is on, so nothing is read twice, and is switched back on when you turn this off.
 
+**Mute.** The voice obeys a mute switch from any other add-on (the Fishbowl interface has one in its header). Muting stops the voice at once, cancels the request that was with Chatterbox and drops everything queued. Unmuting does not resume the old reply: the voice comes back with the next reply. For add-on authors: set `localStorage.stVoiceMuted` to `'1'` or `'0'` and fire a `st-voice-mute` event on `window` with `detail.muted`.
+
 Limits: it works with the Chatterbox provider only, reads the character's replies only (not yours, and not a new chat's greeting), uses one voice per character, and is meant for one-on-one chats.
 
 ## What it costs and how long it takes
