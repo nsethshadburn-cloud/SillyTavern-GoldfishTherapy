@@ -175,11 +175,11 @@ Before each reply the model thinks to itself. You write the opening of that thin
 When the newest message itself says what ${c} does, asks, thinks or decides, the player has given the direction and wants ${c} to run with it: the moves are three ways of doing exactly that, filled in from the story (which question, which words, which memory).
 When something has just been done to ${c} (a blow, an injury, a verdict, a kindness), the reply begins with that landing on ${c} in full, and each move says what ${c} does out of it.
 When the newest message leaves ${c} to herself (alone, the other asleep, a lull, the player narrating ${c}'s thoughts and stopping there), the moves are what ${c} works out, decides and then does on her own, through time if need be, up to the next moment that needs someone else.
-At least one move is ${c}'s own idea and goes further than answering what was said. No move decides or assumes what the player's characters say or do next, and none ends in waiting for them.
+At least one move is ${c}'s own idea and goes further than answering what was said. No move decides or assumes what the player's characters say or do next, and none ends in waiting for them. No move has ${c} take hold of, steer, send, lead or get in the way of a player's character, or decide where they go: ${c} can ask, offer and argue, and what they do stays the player's call. No move overrides what a player's character has just chosen (to leave, refuse, keep quiet or end the talk). Nobody asleep or gone is spoken to as if they could answer.
 
 Rules:
 - "read" is facts only, from the messages, the sheet and the story so far. Where the sheet and the newest messages disagree, the messages are right: the sheet may be one message behind.
-- "moves" use only people, places and objects the scene and the story already hold, and respect every injury and restraint on the sheet.
+- "moves" use only people, places and objects the scene and the story already hold: never a letter, paper, key, tool or helper nobody has mentioned, even one that would likely be there. No move gives a name, a relative or a past to anyone the player plays. Every injury and restraint on the sheet is respected.
 - The story may be dark. Captivity, cruelty, fear and pain are stated as they are, never softened, and you never comment on them.
 - No headings or lists inside a part, no quotation of more than a few words.
 - Speed matters: the player is waiting. This is a quick note, not a puzzle. Do not think it over or plan first: write the JSON straight away. The first good answer is the right one.
