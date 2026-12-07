@@ -15,6 +15,11 @@ const DEFAULT_VOICE = '[Default Voice]';
 const DISABLED_VOICE = 'disabled';
 const VOICES_TTL_MS = 5 * 60 * 1000;
 const FEED_EVERY_MS = 120;
+// Roughly this many characters of speech should always be lined up (being made into audio, waiting,
+// or still playing). Below it, the next complete sentence is sent at once, however short, so a slow
+// model does not leave the voice silent while it finishes a paragraph. Above it, pieces are
+// paragraph sized, which sounds better and costs fewer requests. 120 characters is about 8 seconds.
+const LOW_WATER = 120;
 
 // A mute switch anywhere in the page (another add-on's, a header button) is honoured through one
 // shared flag and one event: localStorage.stVoiceMuted is '1' while muted, and 'st-voice-mute'
@@ -75,8 +80,9 @@ export function voiceProblem() {
     return '';
 }
 
+/** The voice has its own switch. It does not need the scene help (notes, read, fixes, memory) to be on. */
 export function voiceOn() {
-    return Boolean(settings().voice) && Boolean(settings().enabled);
+    return Boolean(settings().voice);
 }
 
 export function voiceSpeaking() {
@@ -178,6 +184,7 @@ function begin(index, start) {
         }),
         texts: [],
         clips: [],
+        ahead: 0,
         ended: false,
         synthing: false,
         playing: false,
@@ -191,7 +198,10 @@ function feed(final) {
     if (!s) return;
     const message = ST.chat[s.index];
     if (!message) return stopVoice();
-    s.texts.push(...s.chunker.push(String(message.mes ?? ''), final));
+    for (const piece of s.chunker.push(String(message.mes ?? ''), final, { eager: s.ahead < LOW_WATER })) {
+        s.texts.push(piece);
+        s.ahead += piece.length;
+    }
     if (final) s.ended = true;
     synthLoop(s);
     settle(s);
@@ -207,7 +217,7 @@ async function synthLoop(s) {
             const text = s.texts.shift();
             const blob = await synthesize(text, s.id, s.controller.signal);
             if (session !== s) return;
-            s.clips.push(URL.createObjectURL(blob));
+            s.clips.push({ url: URL.createObjectURL(blob), chars: text.length });
             playLoop(s);
         }
     } catch (error) {
@@ -226,11 +236,14 @@ async function playLoop(s) {
     s.playing = true;
     try {
         while (session === s && s.clips.length) {
-            const url = s.clips.shift();
+            const clip = s.clips.shift();
             try {
-                await playClip(s, url);
+                await playClip(s, clip.url);
             } finally {
-                URL.revokeObjectURL(url);
+                URL.revokeObjectURL(clip.url);
+                s.ahead = Math.max(0, s.ahead - clip.chars);
+                // The line just spoken may have been the last one lined up: look for the next sentence now.
+                if (session === s && !s.ended) feed(false);
             }
         }
     } finally {
@@ -274,7 +287,7 @@ export function stopVoice() {
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
-    for (const url of s.clips) URL.revokeObjectURL(url);
+    for (const clip of s.clips) URL.revokeObjectURL(clip.url);
     s.clips.length = 0;
     s.texts.length = 0;
     s.release?.();

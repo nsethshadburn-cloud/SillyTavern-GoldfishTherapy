@@ -289,7 +289,15 @@ const PANEL = `
       <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
     </div>
     <div class="inline-drawer-content">
-      <label class="checkbox_label"><input type="checkbox" id="gft_enabled"><span>On</span></label>
+      <label class="checkbox_label" title="Reads each reply aloud through Chatterbox while it is still being written, starting with the first sentence. Swiping, sending, stopping or deleting silences it at once. Works on its own: the scene help below does not have to be on. Uses the server, voices and narration options already entered in SillyTavern's TTS settings.">
+        <input type="checkbox" id="gft_voice"><span>Read replies aloud (Chatterbox)</span>
+      </label>
+      <div id="gft_voice_note" class="gft-spend"></div>
+      <label class="checkbox_label" title="Everything else this add-on does: scene notes, the read, reply fixing and memory. This is the part that asks Claude and adds to the prompt. The voice works with or without it.">
+        <input type="checkbox" id="gft_enabled"><span>Help the model with the scene (notes, read, reply fixing, memory)</span>
+      </label>
+      <div id="gft_mode_note" class="gft-spend"></div>
+      <div id="gft_scene">
       <div id="gft_warning" class="gft-warning"><span id="gft_warning_text"></span>
         <div class="menu_button gft-btn" id="gft_fix_length">Set Response Length to ${SANE_RESPONSE_LENGTH}</div>
       </div>
@@ -316,11 +324,6 @@ const PANEL = `
       <label class="checkbox_label" title="Only once a chat is too long to fit: the oldest messages that the memory already covers are left out, as few as will make the rest fit. While the whole chat fits, the model reads all of it.">
         <input type="checkbox" id="gft_trim"><span>Let the memory stand in for old messages</span>
       </label>
-      <label class="checkbox_label" title="Reads each reply aloud through Chatterbox while it is still being written, starting with the first sentence. Swiping, sending, stopping or deleting silences it at once. Uses the server, voices and narration options already entered in SillyTavern's TTS settings.">
-        <input type="checkbox" id="gft_voice"><span>Read replies aloud (Chatterbox)</span>
-      </label>
-      <div id="gft_voice_note" class="gft-spend"></div>
-
       <div class="gft-row">
         <div><label for="gft_model">Claude model</label><input id="gft_model" class="text_pole" type="text" placeholder="${DEFAULTS.model}"></div>
         <div id="gft_profile_wrap"><label for="gft_profile">Claude connection (for the key)</label><select id="gft_profile" class="text_pole"></select></div>
@@ -353,6 +356,7 @@ const PANEL = `
 
       <div id="gft_last" class="gft-spend"></div>
       <div id="gft_spend" class="gft-spend"></div>
+      </div>
     </div>
   </div>
 </div>`;
@@ -375,6 +379,12 @@ function refreshPanel() {
     const mem = memory();
     $('#gft_memory').text(renderMemory(mem, '', 1e9) || 'Nothing yet. The first memory is written once the chat is long enough.');
 
+    // With the scene help off there is nothing to show for it: the panel is the voice switch and one line.
+    $('#gft_scene').toggle(Boolean(s.enabled));
+    $('#gft_mode_note').text(s.enabled ? '' : (s.voice
+        ? 'Voice only. Nothing is sent to Claude, nothing is added to the prompt and no reply is edited.'
+        : 'Everything is off.'));
+
     const lengthProblem = responseLengthProblem();
     $('#gft_warning_text').text(lengthProblem);
     $('#gft_warning').toggle(Boolean(lengthProblem));
@@ -394,6 +404,7 @@ function buildPanel() {
         if (!s.enabled) inject('', '', '');
         save();
         applyVoiceSetting();
+        refreshPanel();
     });
     $('#gft_read').prop('checked', s.read).on('change', function () { s.read = this.checked; save(); refreshPanel(); });
     $('#gft_fix_length').on('click', fixResponseLength);

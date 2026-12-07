@@ -1,7 +1,8 @@
 // Turning a reply into pieces to read aloud, while it is still being written.
 //
 // The first piece is kept short so the voice can start almost at once; the rest follow in
-// paragraph-sized pieces that are sent to the voice server while the earlier ones play.
+// paragraph-sized pieces that are sent to the voice server while the earlier ones play. When the
+// caller says the voice is about to run dry ("eager"), the next piece is one short sentence again.
 
 const QUOTES = /"[^"\n]*"|“[^”\n]*”|«[^»\n]*»/g;
 
@@ -75,13 +76,14 @@ export class Chunker {
      * Give it the reply's whole text so far. Returns the new pieces that are ready to speak.
      * @param {string} raw
      * @param {boolean} final true once the reply is finished: whatever is left comes out
+     * @param {{eager?:boolean}} [o] eager = little speech is lined up, so the next piece may be as short as the first
      */
-    push(raw, final = false) {
+    push(raw, final = false, { eager = false } = {}) {
         const text = String(raw ?? '');
         const out = [];
         if (text.length < this.pos) this.pos = text.length;   // the reply got shorter under us
         for (;;) {
-            const cut = this.nextCut(text, final);
+            const cut = this.nextCut(text, final, eager && out.length === 0);
             if (cut < 0) break;
             const piece = this.clean(text.slice(this.pos, cut));
             this.pos = cut;
@@ -94,13 +96,13 @@ export class Chunker {
     }
 
     /** Where the next piece ends, or -1 when more text is needed first. */
-    nextCut(text, final) {
+    nextCut(text, final, eager = false) {
         const from = this.pos;
         if (!text.slice(from).trim()) {
             if (final) this.pos = text.length;
             return -1;
         }
-        const want = this.made === 0 ? this.first : this.rest;
+        const want = this.made === 0 || eager ? this.first : this.rest;
         const ends = /([.!?…]+["'”’)\]*]*)(\s+|$)|\n+/g;
         ends.lastIndex = from;
         let fallback = -1;

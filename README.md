@@ -61,13 +61,13 @@ Extensions panel, **Goldfish Therapy**.
 
 | Setting | What it does |
 |---|---|
-| On | Master switch. |
+| Read replies aloud (Chatterbox) | The voice. It has its own switch and works whether or not the scene help is on. See **Voice** below. |
+| Help the model with the scene | Everything else: scene notes, the read, reply fixing and memory. This is the part that asks Claude and adds to the prompt. Off, with the voice on, is **voice only**: nothing is sent to Claude, nothing is added to the prompt, no reply is edited. |
 | When to ask Claude | *Only when the local model says something physical happened* is the default. *On every message* skips the local check. |
 | When you send a message and Claude is needed | *Wait for Claude* is the default and the most accurate: the next reply is written from the fixed text and current notes, a few seconds later. *Start the reply right away* removes the wait: the fix and the notes land while the reply is being written, so they only help from the following turn on. |
 | Fix continuity slips in replies | Off means the notes are still kept and shown to the model, but replies are never edited. |
 | Read the scene for the model before each reply | On by default. This is the read and the lead; see **Why the read** above. Off means the model works the scene out on its own. |
 | Let the memory stand in for old messages | Only once a chat is too long to fit in the context. Then the oldest messages that the memory already covers are left out, as few as will make the rest fit, so the model reads as much of the real chat as it can hold. The cut moves a memory chapter at a time, so the prompt keeps the same beginning for many turns and KoboldCpp does not re-read the chat every turn. While the whole chat fits, the model reads all of it. |
-| Read replies aloud (Chatterbox) | See **Voice** below. |
 | Claude model | `claude-haiku-5-5` by default. |
 | Write a memory every N messages | Default 12. The newest 6 messages are never summarized. |
 | Scene notes depth | Where the notes sit in the prompt, counted in messages from the end. Default 1 (just before the newest message). |
@@ -80,7 +80,9 @@ Extensions panel, **Goldfish Therapy**.
 
 Tick **Read replies aloud (Chatterbox)** and each reply is read through your Chatterbox server while it is still being written:
 
-- The first sentence is sent to Chatterbox as soon as it is complete, and it plays while the rest of the reply is generated and voiced in paragraph-sized pieces.
+- The first sentence is sent to Chatterbox as soon as it is complete, and it plays while the rest of the reply is generated.
+- After that the voice keeps about eight seconds of speech lined up. While it has that much, the reply is voiced in paragraph-sized pieces, which sound best. Whenever it is about to run dry (a slow model, a long paragraph), the next complete sentence is sent at once, so you are not left in silence waiting for a paragraph to finish.
+- It can be used on its own. Untick *Help the model with the scene* and the add-on does nothing but read replies aloud.
 - Swiping, sending a message, pressing stop, deleting a message or switching chat silences it at once. The request that was with Chatterbox is cancelled, and nothing from the old reply is played afterwards. A small speaker button on the message box also stops it.
 - It uses what is already entered in SillyTavern's TTS settings: the Chatterbox server address and voice settings, the voice map (a character mapped to "disabled" stays silent), playback speed, and the narration options (dialogue only, quotes only, skip code blocks, skip tags, the regex).
 - SillyTavern's own automatic reading is switched off while this is on, so nothing is read twice, and is switched back on when you turn this off.

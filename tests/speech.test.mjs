@@ -82,3 +82,38 @@ test('a continued reply starts speaking from where the new text begins', () => {
     const c = new Chunker({ ...plain, start: old.length });
     assert.deepEqual(c.push(old + ' "And this part is new, so it is the only part that should be read out."', true), ['"And this part is new, so it is the only part that should be read out."']);
 });
+
+test('when the voice is about to run dry, the next sentence goes out at once instead of waiting for a paragraph', () => {
+    const start = '"I was ready a long time before you were." ';
+    const more = 'She shifts her weight on the bench. Then she looks at the door for a while, counting the bolts';
+    const patient = new Chunker(plain);
+    assert.equal(patient.push(start + more).length, 1, 'only the opening piece: the rest is not paragraph sized yet');
+    const hungry = new Chunker(plain);
+    assert.deepEqual(hungry.push(start + more), ['"I was ready a long time before you were."']);
+    assert.deepEqual(hungry.push(start + more, false, { eager: true }), ['She shifts her weight on the bench.'], 'one short sentence, as soon as it is complete');
+    assert.deepEqual(hungry.push(start + more, false, { eager: true }), [], 'the unfinished sentence still waits');
+});
+
+test('an eager push takes one short piece and leaves the rest to be paragraph sized', () => {
+    const text = '"Go." ' + 'She walks the length of the hall and back again without a word. '.repeat(8) + 'Then';
+    const c = new Chunker(plain);
+    c.push('"Go." She walks the length of the hall and back again without a word. She');
+    const pieces = c.push(text, false, { eager: true });
+    assert.ok(pieces.length >= 2);
+    assert.ok(pieces[0].length < 80, 'the first of them is a single sentence');
+    assert.ok(pieces[1].length >= 150, 'the next is back to paragraph size');
+});
+
+test('however eagerness comes and goes while a reply grows, every word is spoken once and in order', () => {
+    const reply = '*Judy pushes the door shut with her heel and listens to the hall go quiet.* "Okay. We have maybe ten minutes before the watch changes."\n\n' +
+        '*She crosses to the window and counts the guards in the yard twice, because the first count came out wrong.* "Four at the gate, two on the wall. ' +
+        'That is two more than yesterday, and I do not like what that says about today."\n\n*She drops the curtain.* "So here is what we do. You take the stairs. I take the roof."';
+    for (const pattern of [[true], [false], [true, false], [false, false, true], [true, true, false, false]]) {
+        const c = new Chunker({ ...plain, strict: false });
+        const pieces = [];
+        let turn = 0;
+        for (let i = 1; i <= reply.length; i += 9) pieces.push(...c.push(reply.slice(0, i), false, { eager: pattern[turn++ % pattern.length] }));
+        pieces.push(...c.push(reply, true, { eager: pattern[turn % pattern.length] }));
+        assert.equal(pieces.join(' '), speakable(reply, {}), `pattern ${pattern}`);
+    }
+});
