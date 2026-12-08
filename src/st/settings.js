@@ -14,6 +14,7 @@ export const DEFAULTS = Object.freeze({
     memoryBudget: 6000,     // characters of chapter summaries shown to the local model; older chapters are merged to stay under it
     read: true,             // before each reply Claude says where the story stands, and the local model thinks on from that
     readWait: 20,           // seconds a reply may be held up waiting for the read before it is written without one
+    swipeHelp: true,        // from the second swipe on, Claude reads the versions turned down and writes a note for the next try
     trimHistory: true,      // once the chat no longer fits, messages the memory covers are left out, as few as will make it fit
     voice: false,           // read replies aloud through Chatterbox, piece by piece, with SillyTavern's TTS settings
     voiceTookOverAutoRead: false,   // SillyTavern's own auto-read was on when the voice was switched on, and is to be restored
@@ -65,6 +66,7 @@ export function engineSettings() {
         keepRecent: int(s.keepRecent, DEFAULTS.keepRecent, 2, 50),
         memoryBudget: int(s.memoryBudget, DEFAULTS.memoryBudget, 400, 20000),
         read: Boolean(s.read),
+        swipeHelp: Boolean(s.swipeHelp),
         readWait: int(s.readWait, DEFAULTS.readWait, 2, 60) * 1000,
         trimHistory: Boolean(s.trimHistory),
         rebuildWindow: int(s.rebuildWindow, DEFAULTS.rebuildWindow, 4, 120),

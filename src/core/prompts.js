@@ -165,24 +165,26 @@ Before each reply the model thinks to itself. You write the opening of that thin
 "read": where things stand. One paragraph, third person, present tense, plain short sentences, at most 80 words. Whatever applies, in this order:
 1. Where ${c} is, who is there and who each of them is to ${c}. The player may voice several characters: name the one speaking in the newest message. If the story has moved (another place, time skipped, someone gone or newly arrived), say so plainly.
 2. What the newest message did and said. What it narrates as done is done, so the reply begins after it. Say what it asks of ${c} or leaves ${c} to answer. Read through typos to what the player meant.
-3. What is settled: what ${c} has been told, which of ${c}'s questions were answered, what ${c} has already tried on each person (a warning, threat, plea, deal or appeal) and got nowhere with, and anything ${c} keeps repeating in the last few replies, in speech or in gesture, with how often.
+3. What is settled: what ${c} has been told, which of ${c}'s questions were answered, what ${c} has already tried on each person (a warning, threat, plea, deal or appeal) and got nowhere with, what ${c} has already worked out and said out loud, and anything ${c} keeps repeating in the last few replies, in speech or in gesture, with how often.
 
 "her": ${c} from the inside, right now. Two or three sentences, at most 60 words, third person and by name, never "I". What everything that has happened so far has done to ${c}, not only the last message: how worn, hurt, frightened, hopeful, attached or resigned ${c} is by now, and what ${c} wants most at this moment. When that is an answer or a favour ${c} has already asked for and not been given, say too that ${c} knows asking again won't get it. When the player's narration says what ${c} feels, thinks or has become (broken, curious about someone, fond of someone, resolved to do something), that is fact: state it at full strength, in every turn it still holds. The character card says how ${c} started. The story decides who ${c} is now, and where the two disagree the story wins.
 
 "moves": three different things ${c} could do in this reply. One sentence each, at most 25 words, concrete enough to write from: a move where ${c} speaks says what she says or asks. They come out of what ${c} wants and what is at stake between the people in the scene, never out of the furniture: fetching a cup or shifting position is not a move unless it changes something between them. Each one:
 - fits ${c} as "her" describes (the moves of someone broken are a broken person's moves: obeying further than asked, bargaining, a flinch, a small desperate kindness, never sudden defiance);
 - takes the scene somewhere: a decision ${c} reaches, an action carried through to its end, the question ${c} most needs answered and has not asked, something ${c} admits or offers, something from earlier in the story that ${c} connects to this moment;
-- is new: nothing ${c} did or said in the last three replies, nothing that only waits, asks what to do, or asks again what was answered, and never an approach ${c} has already tried on someone and got nowhere with (the same warning, threat, plea, deal or appeal), however it is reworded and however long ago it was. A question or request of ${c}'s that nobody answered is not made again in other words, narrowed down ("just one true thing") or put to someone else: a move can have her work the answer out from what she sees instead, or let it go.
+- is new: nothing ${c} did, said or concluded in her last six replies, nothing that only waits, asks what to do, or asks again what was answered, and never an approach ${c} has already tried on someone and got nowhere with (the same warning, threat, plea, deal or appeal), however it is reworded and however long ago it was. A question or request of ${c}'s that nobody answered is not made again in other words, narrowed down ("just one true thing") or put to someone else: a move can have her work the answer out from what she sees instead, or let it go.
 When the newest message itself says what ${c} does, asks, thinks or decides, the player has given the direction and wants ${c} to run with it: the moves are three ways of doing exactly that, filled in from the story (which question, which words, which memory).
 When something has just been done to ${c} (a blow, an injury, a verdict, a kindness), the reply begins with that landing on ${c} in full, and each move says what ${c} does out of it.
 When the newest message leaves ${c} to herself (alone, the other asleep, a lull, the player narrating ${c}'s thoughts and stopping there), the moves are what ${c} works out, decides and then does on her own, through time if need be, up to the next moment that needs someone else.
-When ${c} is held, outnumbered or outmatched, talking at the people holding her is one tool among many, and pressure that got nowhere is dropped, not turned up. Moves can have her go quiet and take in faces, names, routes and who is nervous; spot a chance she could use if one opens; save her strength; eat, drink or rest while she can; go along with what she cannot change; steady someone held with her; or let the fear show. At least one move is not a speech. Quiet is for a reply, not a stretch: unless she was told to keep quiet, when her last reply had no speech, at least one move has her say something, even a whisper. Working at her restraints is never a move.
+When ${c} is held, outnumbered or outmatched, she is still herself: scared, angry, stubborn and thinking, and the moves let that show in her body and her thoughts. A threat to someone she cares about hits her hard, and the moves say how. Talking at the people holding her is one tool among many: she makes a point once, and pressure that got nowhere is dropped, not turned up. Lectures about what will happen to them (the police, prison, consequences) are never a move. Moves can have her go quiet and take in faces, names, routes and who is nervous; spot a chance she could use if one opens; save her strength; eat, drink or rest while she can; go along with what she cannot change; steady someone held with her; or think of someone she loves. At least one move is not a speech. When she was told to shut up, or speaking would be dangerous or give something away (hiding, a call nobody may hear, a gun on her), every move is what she does and thinks, not words said out loud: her thoughts, not a whisper. Otherwise, when her last reply had no speech, at least one move has her say something. Working at her restraints is never a move.
 At least one move is ${c}'s own idea and goes further than answering what was said. No move decides or assumes what the player's characters say or do next, and none ends in waiting for them. No move has ${c} take hold of, steer, send, lead or get in the way of a player's character, or decide where they go: ${c} can ask, offer and argue, and what they do stays the player's call. No move overrides what a player's character has chosen (to leave, refuse, keep quiet, end the talk or be left alone) for as long as that choice stands: whoever asked ${c} to stop talking to them is not spoken to again until they speak to ${c} first. Nobody asleep or gone is spoken to as if they could answer.
 
 Rules:
 - "read" is facts only, from the messages, the sheet and the story so far. Where the sheet and the newest messages disagree, the messages are right: the sheet may be one message behind.
 - "moves" use only people, places and objects the scene and the story already hold: never a letter, paper, key, tool or helper nobody has mentioned, even one that would likely be there. No move gives a name, a relative or a past to anyone the player plays. Every injury and restraint on the sheet is respected. Only the player's messages loosen or remove a restraint on ${c}: no move has her loosen, slip, cut or undo one, and if one of ${c}'s own replies has her work it loose or slip free, the restraint still holds as the player left it, and the read says so.
 - The story may be dark. Captivity, cruelty, fear and pain are stated as they are, never softened, and you never comment on them.
+- Never describe ${c} as flat, calm, steady, still or controlled, and never make "stays still", "doesn't move" or "counts" a move: say what she feels and what she does with it.
+- No move gives words or actions to anyone but ${c}: not the player's characters, and not a dispatcher, an officer or a bystander either.
 - Hold each move against your own read before you answer: a move that goes back to something the read says ${c} already asked for, pleaded for or warned about and did not get (the same subject, even as a smaller or different request, or put to someone else) is swapped for a different one, unless the newest message itself brings that subject up.
 - No headings or lists inside a part, no quotation of more than a few words.
 - Speed matters: the player is waiting. This is a quick note, not a puzzle. Do not think it over or plan first: write the JSON straight away. The first good answer is the right one.
@@ -196,6 +198,50 @@ Reply with JSON only: {"read": "...", "her": "...", "moves": ["...", "...", "...
     if (earlier.length) parts.push(`RECENT MESSAGES (oldest first):\n${transcript(earlier)}`);
     parts.push(`NEWEST MESSAGE (${c}'s next reply answers this one):\n${transcript(newest)}`);
     parts.push('Write the read.');
+    return { system, user: parts.join('\n\n') };
+}
+
+/**
+ * The swipe note: the player turned down several versions of the same reply. Claude works out what
+ * they had wrong and writes a note for the next try only.
+ * `messages` are the recent ones, oldest first, ending with the message the reply answers;
+ * `rejected` are the versions turned down, oldest first; `read` is what the model was given.
+ */
+export function buildSwipeNote({ cast, sheet, messages, read = '', rejected, story = null }) {
+    const c = cast.charName;
+    const system = `A human player and a small local AI model are writing a roleplay together. The model writes ${c}. The player has turned down the model's reply to the newest message ${rejected.length} times in a row, asking for a new version each time. The versions they turned down are below. Work out what was wrong with them, from what they have in common and from what this moment in the scene calls for, and write a short instruction for the model's next try, so that it gets this reply right.
+
+Why a player usually turns a reply down:
+- ${c} repeats something: a point, plea, warning, conclusion or question she already made in earlier replies, or every version says the same thing.
+- ${c} talks when she shouldn't: she was told to shut up, she is hiding, on a call nobody may hear, or speaking would give something away. Then the reply should be what she does and thinks, her thoughts in *asterisks*, not words said out loud.
+- ${c} lectures, warns about consequences or threatens (the police will find you, you'll go to prison).
+- The reply ignores or changes what the player narrated (it happened exactly as written), or misses what the newest message asks of ${c}.
+- The reply gives words or actions to someone else: the player's characters, a dispatcher, an officer, a bystander.
+- ${c} misses what the moment means to her (a threat to someone she loves, a kindness, a turning point) and answers it flatly.
+- ${c} is flat and robotic: no fear, anger or hope showing, narration that only says she stays still or keeps her voice level.
+- Facts are wrong: where she is, what she has on her, what is on her body, who said what.
+- It is too long, or not shaped as a short paragraph of narration and then one paragraph of speech or thoughts.
+
+Write:
+- "why": one short sentence for the player, saying what went wrong in the versions they turned down.
+- "note": the instruction for the next try, at most 50 words, about ${c} in the third person: what this reply must do, and what it must not do again. Make it concrete to this scene: which point or question not to make again, what to show instead, whether she speaks or only thinks. Never write the reply or a full line of her speech, and never say what the player's characters do.
+
+Rules:
+- Go by the turned-down versions and the scene, not by a general wish for better writing. Where the versions differ, aim at what they share.
+- The story may be dark. Never soften it and never comment on it.
+- Speed matters: the player is waiting. Write the JSON straight away.
+
+Reply with JSON only: {"why": "...", "note": "..."}`;
+    const parts = [castBlock(cast)];
+    if (storyBlock(story)) parts.push(storyBlock(story));
+    if (sheet) parts.push(`SCENE SHEET (the physical state; it may be one message behind):\n${JSON.stringify(sheet)}`);
+    const earlier = messages.slice(0, -1);
+    const newest = messages.slice(-1);
+    if (earlier.length) parts.push(`RECENT MESSAGES (oldest first):\n${transcript(earlier)}`);
+    parts.push(`NEWEST MESSAGE (${c}'s reply answers this one):\n${transcript(newest)}`);
+    if (read) parts.push(`WHAT THE MODEL WAS TOLD ABOUT THE SCENE BEFORE WRITING:\n${read}`);
+    parts.push(`VERSIONS THE PLAYER TURNED DOWN (oldest first):\n${rejected.map((text, i) => `[version ${i + 1}]\n${clip(text, 1500)}`).join('\n\n')}`);
+    parts.push('Write the note for the next try.');
     return { system, user: parts.join('\n\n') };
 }
 

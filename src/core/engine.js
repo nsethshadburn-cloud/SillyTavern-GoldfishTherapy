@@ -10,11 +10,11 @@
 // deps = {
 //   chat():            the live message array
 //   chatId():          changes when the user opens another chat
-//   settings():        { enabled, gateMode: 'local'|'always', timing: 'before'|'after', fixReplies, read, readWait, trimHistory, interval, keepRecent, memoryBudget, rebuildWindow }
+//   settings():        { enabled, gateMode: 'local'|'always', timing: 'before'|'after', fixReplies, read, swipeHelp, readWait, trimHistory, interval, keepRecent, memoryBudget, rebuildWindow }
 //   cast():            { charName, userName, card }
 //   gate(index):       Promise<boolean>  the local model's one-word check on one message
 //   claude({system, user, label}): Promise<string>
-//   inject(sheetText, memoryText, read): put the notes and the read into the next prompt
+//   inject(sheetText, memoryText, read, steer): put the notes, the read and a swipe note ({why, note, count} or null) into the next prompt
 //   persist(index, {rerender, save}): Promise  after a message's text or data changed
 //   memory():          the chat's memory object (mutable)
 //   saveMemory():      Promise
@@ -25,13 +25,17 @@ import { extractJson } from './json.js';
 import { normalizeSheet, renderSheet } from './sheet.js';
 import { applyEdits } from './edits.js';
 import { dueRange, dropFrom, renderMemory } from './memory.js';
-import { buildAdvance, buildCheck, buildRead, buildSummarize } from './prompts.js';
-import { cleanRead, composeRead, messageTokens } from './read.js';
+import { buildAdvance, buildCheck, buildRead, buildSummarize, buildSwipeNote } from './prompts.js';
+import { cleanRead, cleanSwipeNote, composeRead, messageTokens } from './read.js';
 
 const CHECK_CONTEXT = 6;
 const ADVANCE_CONTEXT = 4;
 // How many messages Claude reads to say where the story stands.
 const READ_CONTEXT = 14;
+// The first swipe is a plain reroll. From this many versions turned down on, Claude reads them
+// and writes a note for the next try.
+const SWIPE_NOTE_AFTER = 2;
+const SWIPE_CONTEXT = 10;
 // When the chat no longer fits, old messages are cut so that what is left fills this share of the
 // room. The rest is room to grow, so the cut stays put for many turns.
 const HISTORY_FILL = 0.85;
@@ -289,6 +293,7 @@ export class Engine {
                 delete d.sheet;
                 delete d.gate;
                 delete d.read;
+                delete d.swipeNote;
             }
         }
     }
@@ -337,12 +342,65 @@ export class Engine {
 
     /** The read, or nothing if Claude takes longer than the player should be kept waiting. It is still kept for a swipe. */
     readInTime(through) {
+        return this.inTime(this.readFor(through), '');
+    }
+
+    /** `job`, or `fallback` once the player has waited as long as they should. */
+    inTime(job, fallback) {
         const limit = Number(this.deps.settings().readWait) || 0;
-        const job = this.readFor(through);
         if (!(limit > 0)) return job;
         let timer;
-        const late = new Promise(resolve => { timer = setTimeout(() => resolve(''), limit); });
+        const late = new Promise(resolve => { timer = setTimeout(() => resolve(fallback), limit); });
         return Promise.race([job, late]).finally(() => clearTimeout(timer));
+    }
+
+    // ---------- the swipe note ----------
+
+    /** The versions of `reply` the player has swiped past, oldest first. Only meaningful while a swipe is being written. */
+    rejectedVersions(reply) {
+        if (!reply || reply.is_user || reply.is_system || !Array.isArray(reply.swipes)) return [];
+        const current = Number(reply.swipe_id);
+        return reply.swipes
+            .map((text, i) => (i === current ? '' : String(text ?? '').trim()))
+            .filter(Boolean);
+    }
+
+    /**
+     * From the second swipe on: what the versions the player turned down had wrong, as a note for
+     * this one try. Kept on the player's message together with the versions it was written about,
+     * so the same swipe asked again costs nothing and a new set of versions gets a new note.
+     * Resolves to { why, note, count } or null. Never throws: without it, a swipe is a plain reroll.
+     */
+    swipeNoteFor(through, reply) {
+        const s = this.deps.settings();
+        const chat = this.deps.chat();
+        const target = chat[through];
+        const rejected = this.rejectedVersions(reply);
+        if (!s.swipeHelp || !target || target.is_system || rejected.length < SWIPE_NOTE_AFTER) return Promise.resolve(null);
+        const key = rejected.map(text => `${text.length}:${text.slice(0, 60)}`).join('|');
+        const kept = this.data(target)?.swipeNote;
+        if (kept?.key === key && kept.note) return Promise.resolve(kept);
+
+        const chatId = this.deps.chatId();
+        return (async () => {
+            try {
+                if (!this.said || this.said.kind !== 'busy') this.deps.status('Reading the versions you turned down…', 'busy');
+                const cast = this.deps.cast();
+                const messages = this.list(through - SWIPE_CONTEXT + 1, through);
+                const read = cleanRead(this.data(target)?.read);
+                const prompt = buildSwipeNote({ cast, sheet: this.sheetAt(through), messages, read, rejected, story: this.story() });
+                const out = extractJson(await this.deps.claude({ ...prompt, label: 'swipe note' }));
+                const note = cleanSwipeNote(out?.note);
+                if (!note) throw new Error(`Claude did not return a usable note. ${DECLINED}`);
+                if (this.deps.chatId() !== chatId || this.deps.chat()[through] !== target) return null;
+                const result = { key, count: rejected.length, why: cleanSwipeNote(out?.why), note };
+                this.setData(target, { swipeNote: result });
+                return result;
+            } catch (error) {
+                this.deps.status(`No note for this swipe, so it is a plain reroll. ${reason(error)}`, 'warn');
+                return null;
+            }
+        })();
     }
 
     // ---------- the hook ----------
@@ -375,6 +433,8 @@ export class Engine {
         const wantsRead = type !== 'continue';
         const asked = wantsRead && Boolean(s.read) && Boolean(chat[through]) && !cleanRead(this.data(chat[through])?.read);
         const reading = wantsRead ? this.readInTime(through) : Promise.resolve('');
+        // From the second swipe on, Claude also reads the versions the player turned down.
+        const steering = type === 'swipe' ? this.inTime(this.swipeNoteFor(through, chat[last]), null) : Promise.resolve(null);
 
         let sheet = null;
         let stale = false;
@@ -404,7 +464,8 @@ export class Engine {
             failed(error);
         }
         const read = await reading;
-        this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through), read);
+        const steer = await steering;
+        this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through), read, steer);
         this.prune(through);
         if (asked) {
             // Close the activity line, without hiding what the notes had to say.
@@ -413,6 +474,10 @@ export class Engine {
             if (read && (!said || said.kind === 'busy')) this.deps.status(done, 'ok');
             else if (read && said.kind === 'ok') this.deps.status(`${said.text}. ${done}`, 'ok');
             else if (!read && said?.kind === 'busy') this.deps.status('The read of the scene was not ready in time, so this reply is written without it', 'warn');
+        }
+        if (steer) this.deps.status(`Steering this swipe: ${steer.why || steer.note}`, 'ok');
+        else if (type === 'swipe' && s.swipeHelp && this.rejectedVersions(chat[last]).length >= SWIPE_NOTE_AFTER && this.said?.kind !== 'warn') {
+            this.deps.status('The note for this swipe was not ready in time, so it is a plain reroll', 'warn');
         }
         if (!redo) this.summarizeSoon();
         return { fixes: this.fixes };

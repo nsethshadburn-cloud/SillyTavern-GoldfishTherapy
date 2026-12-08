@@ -7,7 +7,7 @@ import { Engine } from '../core/engine.js';
 import { normalizeMemory, renderMemory, emptyMemory } from '../core/memory.js';
 import { renderSheet } from '../core/sheet.js';
 import { applyEdits } from '../core/edits.js';
-import { readAsThought, readAsNote } from '../core/read.js';
+import { readAsThought, readAsNote, swipeNoteText } from '../core/read.js';
 import { initVoice, applyVoiceSetting, voiceProblem, voiceSpeaking, stopVoice } from './voice.js';
 // Read through the namespace, so a browser or proxy still holding last version's voice.js cannot
 // stop the whole add-on from loading over one missing export.
@@ -52,15 +52,18 @@ function cast() {
     };
 }
 
-function inject(sheetText, memoryText, read) {
+function inject(sheetText, memoryText, read, steer = null) {
     const depth = Math.max(0, Math.round(Number(settings().depth)) || 0);
     ST.setExtensionPrompt(SHEET_KEY, sheetText || '', ST.promptTypes.IN_CHAT, depth, false, ST.promptRoles.SYSTEM);
     ST.setExtensionPrompt(MEMORY_KEY, memoryText || '', ST.promptTypes.IN_PROMPT, 0, false, ST.promptRoles.SYSTEM);
     // The read opens the model's own thinking when its setup allows that (see thinkingOpener).
     // Otherwise it goes in as a note after the newest message, right before the model writes.
-    nextThought = read && thinkingOpener() ? readAsThought(read, cast().charName) : '';
-    ST.setExtensionPrompt(READ_KEY, read && !nextThought ? readAsNote(read) : '', ST.promptTypes.IN_CHAT, 0, false, ST.promptRoles.SYSTEM);
-    injected = { sheet: sheetText || '', memory: memoryText || '', read: read || '' };
+    // A swipe note goes with it, last, so it is the freshest thing the model reads.
+    const steerText = swipeNoteText(steer);
+    nextThought = (read || steerText) && thinkingOpener() ? readAsThought(read, cast().charName, steerText) : '';
+    const note = nextThought ? '' : [readAsNote(read), steerText ? `[${steerText}]` : ''].filter(Boolean).join('\n');
+    ST.setExtensionPrompt(READ_KEY, note, ST.promptTypes.IN_CHAT, 0, false, ST.promptRoles.SYSTEM);
+    injected = { sheet: sheetText || '', memory: memoryText || '', read: [read, steerText].filter(Boolean).join('\n') };
 }
 
 /**
@@ -321,6 +324,9 @@ const PANEL = `
       <label class="checkbox_label" title="Before each reply Claude writes where the story stands, who she is by now after everything that has happened, and three different things she could do next. The local model starts its thinking from that, picks one or something better, and writes every word of the reply.">
         <input type="checkbox" id="gft_read"><span>Read the scene for the model before each reply</span>
       </label>
+      <label class="checkbox_label" title="The first swipe is a plain reroll. From the second swipe on, Claude reads the versions you turned down, works out what they got wrong, and gives the model a short note for the next try only.">
+        <input type="checkbox" id="gft_swipe"><span>From the second swipe on, Claude steers the next try</span>
+      </label>
       <label class="checkbox_label" title="Only once a chat is too long to fit: the oldest messages that the memory already covers are left out, as few as will make the rest fit. While the whole chat fits, the model reads all of it.">
         <input type="checkbox" id="gft_trim"><span>Let the memory stand in for old messages</span>
       </label>
@@ -370,8 +376,13 @@ function refreshPanel() {
     const fresh = last > 0 && engine.unchecked(ST.chat[last]);
     $('#gft_pending').text(fresh && sheet ? 'The newest reply is not counted yet. It is checked and added when you send your next message.' : '');
     let read = '';
-    for (let i = last; i >= 0 && i >= last - 2 && !read; i--) read = ST.chat[i]?.extra?.goldfish?.read ?? '';
-    $('#gft_read_text').text(read || (s.read ? 'Nothing yet. Claude writes it when you send your next message, and the model thinks on from it.' : 'Switched off.'));
+    let steer = null;
+    for (let i = last; i >= 0 && i >= last - 2 && !read; i--) {
+        read = ST.chat[i]?.extra?.goldfish?.read ?? '';
+        steer = ST.chat[i]?.extra?.goldfish?.swipeNote ?? null;
+    }
+    const steerLine = steer?.note ? `\n\nNote for the swipes (after ${steer.count} turned down): ${steer.why ? `${steer.why} ` : ''}${steer.note}` : '';
+    $('#gft_read_text').text(read ? read + steerLine : (s.read ? 'Nothing yet. Claude writes it when you send your next message, and the model thinks on from it.' : 'Switched off.'));
     refreshLast();
     const problem = s.voice ? voiceProblem() : '';
     const hushed = s.voice && voice.voiceMuted?.() ? 'The voice is muted by the mute switch. It reads again from the next reply after you unmute. ' : '';
@@ -407,6 +418,7 @@ function buildPanel() {
         refreshPanel();
     });
     $('#gft_read').prop('checked', s.read).on('change', function () { s.read = this.checked; save(); refreshPanel(); });
+    $('#gft_swipe').prop('checked', s.swipeHelp).on('change', function () { s.swipeHelp = this.checked; save(); });
     $('#gft_fix_length').on('click', fixResponseLength);
     $('#gft_trim').prop('checked', s.trimHistory).on('change', function () { s.trimHistory = this.checked; save(); });
     $('#gft_voice').prop('checked', s.voice).on('change', function () {

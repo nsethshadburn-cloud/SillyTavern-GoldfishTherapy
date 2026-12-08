@@ -36,6 +36,8 @@ A fresh reply is never touched. Read it, swipe it, edit it, delete it: nothing h
 
 A swipe or a regenerate answers the same message, so it gets the same read with no call and no wait.
 
+**When you keep swiping.** The first swipe is a plain reroll. From the second swipe on, you have turned down at least two versions, and that says something. Claude reads the versions you turned down, works out what they had wrong (she repeated herself, talked when she shouldn't, lectured, wrote someone else's lines, missed what the moment meant…), and gives the model a short note for this one try only, right after the read. The note is about this reply, not a rule for the chat: once you move on, it is gone. Each new set of turned-down versions gets its own note, and asking for the same swipe again reuses it. The panel shows the note under **Where the story stands**, and the activity line says why it steered.
+
 While it works, a thin line of light sweeps along the top edge of the message box and fades when it is done. A reply that was changed pulses once and gets a small **✂ fixed** tag next to the name: click it to see what changed and why, and to put the original back. The panel shows what it last did.
 
 ## Install
@@ -67,6 +69,7 @@ Extensions panel, **Goldfish Therapy**.
 | When you send a message and Claude is needed | *Wait for Claude* is the default and the most accurate: the next reply is written from the fixed text and current notes, a few seconds later. *Start the reply right away* removes the wait: the fix and the notes land while the reply is being written, so they only help from the following turn on. |
 | Fix continuity slips in replies | Off means the notes are still kept and shown to the model, but replies are never edited. |
 | Read the scene for the model before each reply | On by default. This is the read and the lead; see **Why the read** above. Off means the model works the scene out on its own. |
+| From the second swipe on, Claude steers the next try | On by default. See **When you keep swiping** above. Off means every swipe is a plain reroll. |
 | Let the memory stand in for old messages | Only once a chat is too long to fit in the context. Then the oldest messages that the memory already covers are left out, as few as will make the rest fit, so the model reads as much of the real chat as it can hold. The cut moves a memory chapter at a time, so the prompt keeps the same beginning for many turns and KoboldCpp does not re-read the chat every turn. While the whole chat fits, the model reads all of it. |
 | Claude model | `claude-haiku-5-5` by default. |
 | Write a memory every N messages | Default 12. The newest 6 messages are never summarized. |
@@ -99,7 +102,7 @@ Measured on a 26B local model on KoboldCpp and `claude-haiku-5-5`:
 - A Claude call for the notes takes 2.5 to 5 seconds. The read with its lead took 10 to 15 seconds on a live setup with `claude-haiku-5-5`, nearly all of it Claude thinking before it answers. Since 0.5.1 the prompt tells it to answer straight away; how much that saves has not been timed reliably yet.
 - With the default settings, sending a message waits for the read, and for the notes call too when the reply before it or your message had something physical in it. The two run side by side. If the read is not back within 20 seconds, the reply is written without it.
 - In the chats this was built from, the model spent 4 to 10 seconds of every reply on its own thinking. With most of that thinking handed to it, it should have less left to do, but this is not measured yet.
-- Swiping costs nothing: a swipe is written from the same read and from the notes as they stood before the reply, and no model is asked anything.
+- The first swipe costs nothing: it is written from the same read and from the notes as they stood before the reply, and no model is asked anything. From the second swipe on, one small Claude call reads the versions you turned down, and the swipe waits for it (at most as long as for the read).
 - There are now up to two small Claude calls per turn instead of at most one, plus the memory call every so many messages, which never holds anything up. On `claude-haiku-5-5` that is still a fraction of a cent per turn. The panel shows a running estimate for the month.
 
 In testing the local check got 47 of 52 messages right and never said NO to a physical one. Its mistakes are extra YES answers, which cost one small Claude call each.

@@ -44,11 +44,12 @@ export function composeRead(out, charName) {
  * thinking block; this goes right after it. The last line hands the choice to the model and asks
  * for it as a short plan, so it decides and writes instead of circling.
  */
-export function readAsThought(read, charName) {
+export function readAsThought(read, charName, steer = '') {
     const text = cleanRead(read);
-    if (!text) return '';
+    if (!text && !steer) return '';
     const name = charName || 'She';
-    return `${text}\n${name} acts on this without waiting to be led. Plan, one short line each: how this lands on her (body and thoughts); what she does; what she says, several sentences; where the reply ends.`;
+    const start = [text, steer].filter(Boolean).join('\n');
+    return `${start}\n${name} acts on this without waiting to be led. Plan, one short line each: how this lands on her (body and thoughts); what she does; what she says, several sentences; where the reply ends.`;
 }
 
 /**
@@ -66,6 +67,26 @@ export function openThinkingWith(prompt, prefix, thought) {
 export function readAsNote(read) {
     const text = cleanRead(read);
     return text ? `[Where the story stands right now. Read this first, pick what she does, then write the reply. ${text.replace(/\n/g, ' ')}]` : '';
+}
+
+const MAX_SWIPE_NOTE = 420;
+
+/** One line of a swipe note from Claude, or '' when it is not usable. */
+export function cleanSwipeNote(raw) {
+    const text = line(raw);
+    if (text.length < 8) return '';
+    if (text.length <= MAX_SWIPE_NOTE) return text;
+    const cut = text.slice(0, MAX_SWIPE_NOTE);
+    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+    return end > 80 ? cut.slice(0, end + 1) : cut;
+}
+
+/** The swipe note ({note, count}) as the words the model is given, for this one try. */
+export function swipeNoteText(steer) {
+    const note = cleanSwipeNote(steer?.note);
+    if (!note) return '';
+    const count = Number(steer.count) || 2;
+    return `For this reply only: the player turned down the last ${count} versions of it. ${note}`;
 }
 
 /** A rough token count for one chat message, on the high side so nothing is promised that does not fit. */
