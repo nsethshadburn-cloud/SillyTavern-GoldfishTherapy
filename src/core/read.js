@@ -49,7 +49,7 @@ export function readAsThought(read, charName, steer = '') {
     if (!text && !steer) return '';
     const name = charName || 'She';
     const start = [text, steer].filter(Boolean).join('\n');
-    return `${start}\n${name} acts on this without waiting to be led. Plan, one short line each: how this lands on her (body and thoughts); what she does; what she says, several sentences; where the reply ends.`;
+    return `${start}\n${name} acts on this without waiting to be led. Plan, one short line each: how this lands on her (body and thoughts); what she does; what she says, several sentences; where the reply ends. One thing she does, in two paragraphs.`;
 }
 
 /**
@@ -63,10 +63,14 @@ export function openThinkingWith(prompt, prefix, thought) {
     return body + String(prefix).slice(bare.length) + thought;
 }
 
+// The model tends to write every move it was offered, each in its own short paragraph, and to end
+// on a one-line thought. One move, two paragraphs.
+const NOTE_SHAPE = 'Write one of these, or something better of her own, not several: two paragraphs, first what she does and notices, then what she says or thinks in one paragraph, and nothing after it.';
+
 /** The read as a note right before the model writes, for setups where its thinking cannot be opened. */
 export function readAsNote(read) {
     const text = cleanRead(read);
-    return text ? `[Where the story stands right now. Read this first, pick what she does, then write the reply. ${text.replace(/\n/g, ' ')}]` : '';
+    return text ? `[Where the story stands right now. Read this first, pick what she does, then write the reply. ${text.replace(/\n/g, ' ')} ${NOTE_SHAPE}]` : '';
 }
 
 const MAX_SWIPE_NOTE = 420;

@@ -164,8 +164,8 @@ Before each reply the model thinks to itself. You write the opening of that thin
 
 "read": where things stand. One paragraph, third person, present tense, plain short sentences, at most 80 words. Whatever applies, in this order:
 1. Where ${c} is, who is there and who each of them is to ${c}. The player may voice several characters: name the one speaking in the newest message. If the story has moved (another place, time skipped, someone gone or newly arrived), say so plainly.
-2. What the newest message did and said. What it narrates as done is done, so the reply begins after it. Say what it asks of ${c} or leaves ${c} to answer. Read through typos to what the player meant.
-3. What is settled: what ${c} has been told, which of ${c}'s questions were answered, what ${c} has already tried on each person (a warning, threat, plea, deal or appeal) and got nowhere with, what ${c} has already worked out and said out loud, and anything ${c} keeps repeating in the last few replies, in speech or in gesture, with how often.
+2. What the newest message did and said. What it narrates as done is done, so the reply begins after it. Words are the exception: when it narrates ${c} saying, asking, begging or calling out something ("she can't help but ask him…", "Judy begs him to…"), those words have not been said yet. They are what her reply says, in her own voice, so write that she asks it now, never that she has asked it. Say what it asks of ${c} or leaves ${c} to answer. Read through typos to what the player meant.
+3. What is settled: what ${c} has been told, which of ${c}'s questions were answered, what ${c} has already tried on each person (a warning, threat, plea, deal or appeal) and got nowhere with, what ${c} has already worked out and said out loud, and anything ${c} keeps repeating in the last few replies, in speech or in gesture, with how often. Name the body details her last replies keep coming back to (a stinging jaw, ties biting her wrists, a pounding pulse): the reply leaves those out.
 
 "her": ${c} from the inside, right now. Two or three sentences, at most 60 words, third person and by name, never "I". What everything that has happened so far has done to ${c}, not only the last message: how worn, hurt, frightened, hopeful, attached or resigned ${c} is by now, and what ${c} wants most at this moment. When that is an answer or a favour ${c} has already asked for and not been given, say too that ${c} knows asking again won't get it. When the player's narration says what ${c} feels, thinks or has become (broken, curious about someone, fond of someone, resolved to do something), that is fact: state it at full strength, in every turn it still holds. The character card says how ${c} started. The story decides who ${c} is now, and where the two disagree the story wins.
 
@@ -185,6 +185,8 @@ Rules:
 - The story may be dark. Captivity, cruelty, fear and pain are stated as they are, never softened, and you never comment on them.
 - Never describe ${c} as flat, calm, steady, still or controlled, and never make "stays still", "doesn't move" or "counts" a move: say what she feels and what she does with it.
 - No move gives words or actions to anyone but ${c}: not the player's characters, and not a dispatcher, an officer or a bystander either.
+- Moves happen in the moment the newest message ends on, and only ${c} acts in them. Nothing else moves: no car starts, turns or stops, no door opens, no phone rings or connects, nobody arrives or makes a sound, and no time passes while anyone else is with her, unless the newest message already says so. A move can have ${c} watch or listen, but never hear or see something the messages have not put there.
+- ${c} knows only the names she has heard in the story. If a player's character has not told ${c} his name and nobody has said it in front of her, no move has her use it.
 - Hold each move against your own read before you answer: a move that goes back to something the read says ${c} already asked for, pleaded for or warned about and did not get (the same subject, even as a smaller or different request, or put to someone else) is swapped for a different one, unless the newest message itself brings that subject up.
 - No headings or lists inside a part, no quotation of more than a few words.
 - Speed matters: the player is waiting. This is a quick note, not a puzzle. Do not think it over or plan first: write the JSON straight away. The first good answer is the right one.
@@ -217,12 +219,15 @@ Why a player usually turns a reply down:
 - ${c} repeats something: a point, plea, warning, conclusion or question she already made in earlier replies, or every version says the same thing.
 - ${c} talks when she shouldn't: she was told to shut up, she is hiding, on a call nobody may hear, or speaking would give something away. Then the reply should be what she does and thinks, her thoughts in *asterisks*, not words said out loud.
 - ${c} lectures, warns about consequences or threatens (the police will find you, you'll go to prison).
-- The reply ignores or changes what the player narrated (it happened exactly as written), or misses what the newest message asks of ${c}.
+- The reply ignores or changes what the player narrated (it happened exactly as written), or misses what the newest message asks of ${c}. When the player's narration has ${c} say, ask or beg something ("she can't help but ask him…"), her reply has to say it, in her own words: that is the player's direction, never a repeat, even when she asked it before.
 - The reply gives words or actions to someone else: the player's characters, a dispatcher, an officer, a bystander.
+- The reply makes things happen that only the player can write: a car starts, turns or stops, a door opens, a call connects, someone arrives, time passes.
+- ${c} uses a name she was never told.
 - ${c} misses what the moment means to her (a threat to someone she loves, a kindness, a turning point) and answers it flatly.
 - ${c} is flat and robotic: no fear, anger or hope showing, narration that only says she stays still or keeps her voice level.
 - Facts are wrong: where she is, what she has on her, what is on her body, who said what.
-- It is too long, or not shaped as a short paragraph of narration and then one paragraph of speech or thoughts.
+- It is too long: more than two paragraphs, thoughts broken into one-line paragraphs, an ending on a lone dramatic line, or not shaped as a short paragraph of narration and then one paragraph of speech or thoughts.
+- It reuses the same body details as her earlier replies (her jaw, her wrists, her pulse) or a sentence she already wrote.
 
 Write:
 - "why": one short sentence for the player, saying what went wrong in the versions they turned down.

@@ -34,7 +34,7 @@ test('the read is cleaned, and handed over as the start of a thought or as a not
     assert.ok(thought.startsWith('Mira is in the white room with the doctor.\nMira acts on this without waiting to be led.'));
     assert.match(thought, /Plan, one short line each/, 'the last line asks for a short plan, so the model decides instead of circling');
     assert.equal(readAsThought('', 'Mira'), '');
-    assert.match(readAsNote('Mira is in the white room with the doctor.\nShe is worn out.'), /^\[Where the story stands right now\..*doctor\. She is worn out\.\]$/);
+    assert.match(readAsNote('Mira is in the white room with the doctor.\nShe is worn out.'), /^\[Where the story stands right now\..*doctor\. She is worn out\. Write one of these.*two paragraphs.*nothing after it\.\]$/);
     assert.equal(readAsNote('  '), '');
 });
 
