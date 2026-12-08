@@ -7,7 +7,8 @@ import { Engine } from '../core/engine.js';
 import { normalizeMemory, renderMemory, emptyMemory } from '../core/memory.js';
 import { renderSheet } from '../core/sheet.js';
 import { applyEdits } from '../core/edits.js';
-import { readAsThought, readAsNote, swipeNoteText } from '../core/read.js';
+import { readAsThought, readAsNote } from '../core/read.js';
+import * as readParts from '../core/read.js';
 import { initVoice, applyVoiceSetting, voiceProblem, voiceSpeaking, stopVoice } from './voice.js';
 // Read through the namespace, so a browser or proxy still holding last version's voice.js cannot
 // stop the whole add-on from loading over one missing export.
@@ -59,7 +60,7 @@ function inject(sheetText, memoryText, read, steer = null) {
     // The read opens the model's own thinking when its setup allows that (see thinkingOpener).
     // Otherwise it goes in as a note after the newest message, right before the model writes.
     // A swipe note goes with it, last, so it is the freshest thing the model reads.
-    const steerText = swipeNoteText(steer);
+    const steerText = steer ? readParts.swipeNoteText?.(steer) ?? '' : '';
     nextThought = (read || steerText) && thinkingOpener() ? readAsThought(read, cast().charName, steerText) : '';
     const note = nextThought ? '' : [readAsNote(read), steerText ? `[${steerText}]` : ''].filter(Boolean).join('\n');
     ST.setExtensionPrompt(READ_KEY, note, ST.promptTypes.IN_CHAT, 0, false, ST.promptRoles.SYSTEM);

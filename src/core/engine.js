@@ -25,8 +25,12 @@ import { extractJson } from './json.js';
 import { normalizeSheet, renderSheet } from './sheet.js';
 import { applyEdits } from './edits.js';
 import { dueRange, dropFrom, renderMemory } from './memory.js';
-import { buildAdvance, buildCheck, buildRead, buildSummarize, buildSwipeNote } from './prompts.js';
-import { cleanRead, cleanSwipeNote, composeRead, messageTokens } from './read.js';
+import { buildAdvance, buildCheck, buildRead, buildSummarize } from './prompts.js';
+import { cleanRead, composeRead, messageTokens } from './read.js';
+// Newer parts are read through the namespace: the server's proxy tells browsers to keep these files
+// for hours, and one old file without a new export would otherwise stop the whole add-on loading.
+import * as prompts from './prompts.js';
+import * as readParts from './read.js';
 
 const CHECK_CONTEXT = 6;
 const ADVANCE_CONTEXT = 4;
@@ -377,6 +381,9 @@ export class Engine {
         const target = chat[through];
         const rejected = this.rejectedVersions(reply);
         if (!s.swipeHelp || !target || target.is_system || rejected.length < SWIPE_NOTE_AFTER) return Promise.resolve(null);
+        const { buildSwipeNote } = prompts;
+        const { cleanSwipeNote } = readParts;
+        if (typeof buildSwipeNote !== 'function' || typeof cleanSwipeNote !== 'function') return Promise.resolve(null);
         const key = rejected.map(text => `${text.length}:${text.slice(0, 60)}`).join('|');
         const kept = this.data(target)?.swipeNote;
         if (kept?.key === key && kept.note) return Promise.resolve(kept);
