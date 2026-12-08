@@ -65,7 +65,8 @@ export function openThinkingWith(prompt, prefix, thought) {
 
 // The model tends to write every move it was offered, each in its own short paragraph, and to end
 // on a one-line thought. One move, two paragraphs.
-const NOTE_SHAPE = 'Write one of these, or something better of her own, not several: two paragraphs, first what she does and notices, then what she says or thinks in one paragraph, and nothing after it.';
+// It says nothing about speech: "then what she says or thinks" had her talk through a "shut up".
+const NOTE_SHAPE = 'Write one of these, or something better of her own, not several. Two paragraphs, and nothing after the second: no closing line on its own.';
 
 /** The read as a note right before the model writes, for setups where its thinking cannot be opened. */
 export function readAsNote(read) {
