@@ -67,7 +67,8 @@ export function openThinkingWith(prompt, prefix, thought) {
 // on a one-line thought. One move, two paragraphs.
 // "Two paragraphs" alone had her spend both on narration and thoughts and never speak. Talking
 // through a "shut up" is kept out by Stage Directions' bans, not by leaving speech unmentioned here.
-const NOTE_SHAPE = 'Write one of these, or something better of her own, not several: a paragraph of what she does and notices, then a paragraph of what she says out loud. Only when she has been told to keep quiet, or is hiding, is that second paragraph her thoughts instead.';
+// Two paragraphs is a suggestion, not a rule: she can say more.
+const NOTE_SHAPE = 'Write one of these, or something better of her own, not several: usually a paragraph of what she does and notices, then what she says out loud, at more length if she has more to say. Only when she has been told to keep quiet, or is hiding, are her thoughts there instead of speech.';
 
 /** The read as a note right before the model writes, for setups where its thinking cannot be opened. */
 export function readAsNote(read) {

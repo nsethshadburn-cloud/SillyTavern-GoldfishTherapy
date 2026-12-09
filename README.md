@@ -31,7 +31,7 @@ A fresh reply is never touched. Read it, swipe it, edit it, delete it: nothing h
 3. The local model answers one word, YES or NO, about the reply you just accepted and about your message: did anything physical happen in it? (About 0.3 seconds each.)
 4. If both are NO, the notes stay as they are.
 5. Otherwise a second Claude call checks the accepted reply against the notes, fixes it if needed, and brings the notes up to date with the reply and your message. If you went along with something the reply made up (you took the pencil it invented), it stays: your message is the truth of the story.
-6. The local model writes its next reply from the read, the fixed text, the notes and the memory. The read ends by asking for one of the moves, not all three, as a paragraph of what she does and then a paragraph of what she says (her thoughts instead only when she was told to keep quiet or is hiding): given three ideas, the model tends to write every one, each in its own short paragraph.
+6. The local model writes its next reply from the read, the fixed text, the notes and the memory. The read ends by asking for one of the moves, not all three, usually as a paragraph of what she does and then what she says, at more length if she has more to say (her thoughts instead only when she was told to keep quiet or is hiding): given three ideas, the model tends to write every one, each in its own short paragraph.
 7. Meanwhile, once enough messages have piled up, Claude writes a memory of the older ones.
 
 A swipe or a regenerate answers the same message, so it gets the same read with no call and no wait.
