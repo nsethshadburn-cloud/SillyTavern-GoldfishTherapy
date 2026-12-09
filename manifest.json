@@ -7,6 +7,6 @@
     "css": "style.css",
     "generate_interceptor": "goldfishTherapyInterceptor",
     "author": "nsethshadburn-cloud",
-    "version": "0.7.5",
+    "version": "0.7.6",
     "homePage": "https://github.com/nsethshadburn-cloud/SillyTavern-GoldfishTherapy"
 }
