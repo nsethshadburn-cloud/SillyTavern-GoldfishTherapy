@@ -49,7 +49,7 @@ export function readAsThought(read, charName, steer = '') {
     if (!text && !steer) return '';
     const name = charName || 'She';
     const start = [text, steer].filter(Boolean).join('\n');
-    return `${start}\n${name} acts on this without waiting to be led. Plan, one short line each: how this lands on her (body and thoughts); what she does; what she says, several sentences; where the reply ends. One thing she does, in two paragraphs.`;
+    return `${start}\n${name} acts on this without waiting to be led. Plan, one short line each: how this lands on her (body and thoughts); what she does; what she says, several sentences; where the reply ends. One thing she does, then what she says.`;
 }
 
 /**
@@ -65,8 +65,9 @@ export function openThinkingWith(prompt, prefix, thought) {
 
 // The model tends to write every move it was offered, each in its own short paragraph, and to end
 // on a one-line thought. One move, two paragraphs.
-// It says nothing about speech: "then what she says or thinks" had her talk through a "shut up".
-const NOTE_SHAPE = 'Write one of these, or something better of her own, not several. Two paragraphs, and nothing after the second: no closing line on its own.';
+// "Two paragraphs" alone had her spend both on narration and thoughts and never speak. Talking
+// through a "shut up" is kept out by Stage Directions' bans, not by leaving speech unmentioned here.
+const NOTE_SHAPE = 'Write one of these, or something better of her own, not several: a paragraph of what she does and notices, then a paragraph of what she says out loud. Only when she has been told to keep quiet, or is hiding, is that second paragraph her thoughts instead.';
 
 /** The read as a note right before the model writes, for setups where its thinking cannot be opened. */
 export function readAsNote(read) {
