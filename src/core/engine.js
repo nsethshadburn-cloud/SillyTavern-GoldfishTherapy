@@ -10,7 +10,7 @@
 // deps = {
 //   chat():            the live message array
 //   chatId():          changes when the user opens another chat
-//   settings():        { enabled, gateMode: 'local'|'always', timing: 'before'|'after', fixReplies, read, swipeHelp, readWait, trimHistory, interval, keepRecent, memoryBudget, rebuildWindow }
+//   settings():        { enabled, memoryOnly, gateMode: 'local'|'always', timing: 'before'|'after', fixReplies, read, swipeHelp, readWait, trimHistory, interval, keepRecent, memoryBudget, rebuildWindow }
 //   cast():            { charName, userName, card }
 //   gate(index):       Promise<boolean>  the local model's one-word check on one message
 //   claude({system, user, label}): Promise<string>
@@ -432,6 +432,17 @@ export class Engine {
         const redo = type === 'swipe' || type === 'continue';
         const through = redo ? last - 1 : last;
         if (redo && chat[last]) this.clearData(chat[last], 'sheet', 'edited', 'gate', 'checked', 'read');
+
+        if (s.memoryOnly) {
+            // Only the long-term memory: no scene notes, no read, no swipe note, no local check, and
+            // no reply is ever changed. Nothing here waits on anything; the memory is written in the
+            // background and reaches the prompt from the next reply on.
+            this.said = null;
+            this.deps.inject('', this.memoryText(through), '', null);
+            this.prune(through);
+            if (!redo) this.summarizeSoon();
+            return { fixes: [] };
+        }
 
         // Claude reads the scene while the notes are being brought up to date: the two run side by
         // side, so the wait is the longer of them, not the sum. A continue carries on mid-reply and

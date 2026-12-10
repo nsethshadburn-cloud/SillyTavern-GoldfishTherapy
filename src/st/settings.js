@@ -4,6 +4,7 @@ import { ST, MODULE } from './st.js';
 
 export const DEFAULTS = Object.freeze({
     enabled: true,
+    memoryOnly: false,      // only the long-term memory (and trimming old messages it covers): no scene notes, read, swipe notes or reply fixing
     model: 'claude-haiku-5-5',
     profileId: '',          // which saved Claude connection to borrow the key from ('' = the first Claude one)
     gateMode: 'local',      // 'local' = the local model decides when Claude is needed; 'always' = Claude sees every message
@@ -57,14 +58,19 @@ export function engineSettings() {
         const n = Math.round(Number(value));
         return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
     };
+    // The memory sits at the top of every prompt. On a small context it is held to about a tenth of
+    // the room (at about 3.2 characters a token), so it never crowds out the chat it stands in for.
+    const context = Number(ST.maxContext) || 0;
+    const memoryRoom = context > 0 ? Math.max(1200, Math.round(context * 0.35)) : Infinity;
     return {
         enabled: Boolean(s.enabled),
+        memoryOnly: Boolean(s.memoryOnly),
         gateMode: s.gateMode === 'always' ? 'always' : 'local',
         timing: s.timing === 'after' ? 'after' : 'before',
         fixReplies: Boolean(s.fixReplies),
         interval: int(s.interval, DEFAULTS.interval, 4, 200),
         keepRecent: int(s.keepRecent, DEFAULTS.keepRecent, 2, 50),
-        memoryBudget: int(s.memoryBudget, DEFAULTS.memoryBudget, 400, 20000),
+        memoryBudget: Math.min(int(s.memoryBudget, DEFAULTS.memoryBudget, 400, 20000), memoryRoom),
         read: Boolean(s.read),
         swipeHelp: Boolean(s.swipeHelp),
         readWait: int(s.readWait, DEFAULTS.readWait, 2, 60) * 1000,

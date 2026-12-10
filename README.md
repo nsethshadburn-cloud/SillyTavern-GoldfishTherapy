@@ -9,6 +9,8 @@ A SillyTavern add-on for local models that lose track of the scene. It does four
 
 Your local model still picks what the character does and writes every word of the reply. Claude does the reading, the bookkeeping, and the thinking about what she could do.
 
+**Memory only.** A good roleplay model often needs none of the first three, and every note added before a reply costs time and can make it stiffer. Tick *Memory only* and the add-on does just the fourth: a short memory every so many messages, written in the background, read by the model at the top of the prompt, and old messages it covers left out a chapter at a time once the chat no longer fits. No scene notes, no read, no swipe notes, no local check, no reply ever changed, and nothing holds a reply up.
+
 ## Why the read
 
 A small model writes well and reads badly. In real chats its mistakes started in its own hidden thinking, before it wrote a word: it answered the wrong speaker, thought the character was still in a place she had left, took a stranger for someone she already knew, acted out again something your message had already finished, and asked for the third time a question that had just been answered. Each reply was then written faithfully from that wrong picture.
@@ -65,6 +67,7 @@ Extensions panel, **Goldfish Therapy**.
 |---|---|
 | Read replies aloud (Chatterbox) | The voice. It has its own switch and works whether or not the scene help is on. See **Voice** below. |
 | Help the model with the scene | Everything else: scene notes, the read, reply fixing and memory. This is the part that asks Claude and adds to the prompt. Off, with the voice on, is **voice only**: nothing is sent to Claude, nothing is added to the prompt, no reply is edited. |
+| Memory only | Off by default. On, only the memory runs (see **Memory only** above), along with *Let the memory stand in for old messages* if that is on. The settings for the notes, the read and reply fixing are hidden while it is on. On a small context the memory is held to about a tenth of it (about 2,900 characters of chapters on 8k), so it never crowds out the chat. |
 | When to ask Claude | *Only when the local model says something physical happened* is the default. *On every message* skips the local check. |
 | When you send a message and Claude is needed | *Wait for Claude* is the default and the most accurate: the next reply is written from the fixed text and current notes, a few seconds later. *Start the reply right away* removes the wait: the fix and the notes land while the reply is being written, so they only help from the following turn on. |
 | Fix continuity slips in replies | Off means the notes are still kept and shown to the model, but replies are never edited. |

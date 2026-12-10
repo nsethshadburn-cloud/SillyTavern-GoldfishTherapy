@@ -306,6 +306,11 @@ const PANEL = `
         <div class="menu_button gft-btn" id="gft_fix_length">Set Response Length to ${SANE_RESPONSE_LENGTH}</div>
       </div>
 
+      <label class="checkbox_label" title="Only the long-term memory: every so many messages Claude writes a short chapter of what happened and a list of lasting facts, and the model reads them at the top of the prompt. Once the chat is too long to fit, the old messages the memory covers are left out a chapter at a time. No scene notes, no read, no swipe notes, no local check, and no reply is ever changed.">
+        <input type="checkbox" id="gft_memory_only"><span>Memory only (no scene notes, read or reply fixing)</span>
+      </label>
+
+      <div id="gft_full">
       <label for="gft_gate">When to ask Claude</label>
       <select id="gft_gate" class="text_pole">
         <option value="local">Only when the local model says something physical happened (fast, cheaper)</option>
@@ -328,6 +333,7 @@ const PANEL = `
       <label class="checkbox_label" title="The first swipe is a plain reroll. From the second swipe on, Claude reads the versions you turned down, works out what they got wrong, and gives the model a short note for the next try only.">
         <input type="checkbox" id="gft_swipe"><span>From the second swipe on, Claude steers the next try</span>
       </label>
+      </div>
       <label class="checkbox_label" title="Only once a chat is too long to fit: the oldest messages that the memory already covers are left out, as few as will make the rest fit. While the whole chat fits, the model reads all of it.">
         <input type="checkbox" id="gft_trim"><span>Let the memory stand in for old messages</span>
       </label>
@@ -337,9 +343,10 @@ const PANEL = `
       </div>
       <div class="gft-row">
         <div><label for="gft_interval" title="Once this many messages have scrolled past the newest few, Claude writes a memory of them.">Write a memory every N messages</label><input id="gft_interval" class="text_pole" type="number" min="4" max="200"></div>
-        <div><label for="gft_depth" title="Where the scene notes sit in the prompt, counted in messages from the end. 1 = just before the newest message.">Scene notes depth</label><input id="gft_depth" class="text_pole" type="number" min="0" max="10"></div>
+        <div id="gft_depth_wrap"><label for="gft_depth" title="Where the scene notes sit in the prompt, counted in messages from the end. 1 = just before the newest message.">Scene notes depth</label><input id="gft_depth" class="text_pole" type="number" min="0" max="10"></div>
       </div>
 
+      <div id="gft_full_boxes">
       <h4>Scene notes right now</h4>
       <pre id="gft_sheet" class="gft-box"></pre>
       <div id="gft_pending" class="gft-spend"></div>
@@ -353,6 +360,7 @@ const PANEL = `
 
       <h4>Where the story stands</h4>
       <pre id="gft_read_text" class="gft-box"></pre>
+      </div>
 
       <h4>Memory of this chat</h4>
       <pre id="gft_memory" class="gft-box"></pre>
@@ -393,7 +401,10 @@ function refreshPanel() {
 
     // With the scene help off there is nothing to show for it: the panel is the voice switch and one line.
     $('#gft_scene').toggle(Boolean(s.enabled));
-    $('#gft_mode_note').text(s.enabled ? '' : (s.voice
+    $('#gft_full, #gft_full_boxes, #gft_depth_wrap').toggle(!s.memoryOnly);
+    $('#gft_mode_note').text(s.enabled ? (s.memoryOnly
+        ? 'Memory only. Every so many messages Claude writes a short memory of the older ones, and the model reads it at the top of the prompt. Nothing else is added and no reply is changed.'
+        : '') : (s.voice
         ? 'Voice only. Nothing is sent to Claude, nothing is added to the prompt and no reply is edited.'
         : 'Everything is off.'));
 
@@ -416,6 +427,13 @@ function buildPanel() {
         if (!s.enabled) inject('', '', '');
         save();
         applyVoiceSetting();
+        refreshPanel();
+    });
+    $('#gft_memory_only').prop('checked', s.memoryOnly).on('change', function () {
+        s.memoryOnly = this.checked;
+        // Notes and a read from before the switch must not ride along into the next prompt.
+        if (s.memoryOnly) inject('', '', '');
+        save();
         refreshPanel();
     });
     $('#gft_read').prop('checked', s.read).on('change', function () { s.read = this.checked; save(); refreshPanel(); });

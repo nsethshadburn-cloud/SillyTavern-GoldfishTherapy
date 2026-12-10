@@ -384,6 +384,56 @@ test('turned off, it injects nothing and calls nothing', async () => {
     assert.equal(log.claude.length, 0);
 });
 
+test('memory only: the memory goes in, and nothing else is asked for, checked or changed', async () => {
+    const { engine, state, log } = rig({
+        settings: { memoryOnly: true, read: true, swipeHelp: true, fixReplies: true },
+        claude: async request => {
+            assert.equal(request.label, 'memory', 'Claude only ever writes the memory');
+            return { summary: 'Tom tied Mira up at the forest camp.', keywords: ['camp'], facts: ['Tom is taking Mira to Artifica.'] };
+        },
+    });
+    for (let i = 0; i < 3; i++) state.chat.push(user(`line ${i}`), bot(`reply ${i}`));
+    state.chat.push(user('Where are we going?'));
+    const { fixes } = await engine.beforeGenerate('normal');
+    assert.deepEqual(fixes, []);
+    assert.deepEqual(log.inject, [{ sheet: '', memory: '' }], 'no memory yet, and never notes or a read');
+    await engine.memLock;
+    assert.deepEqual(log.claude.map(c => c.label), ['memory'], 'written in the background, after the prompt was set');
+    assert.deepEqual(state.memory.chapters.map(c => [c.from, c.to]), [[0, 4]]);
+
+    state.chat.push(bot('To Artifica.'), user('Why?'));
+    await engine.beforeGenerate('normal');
+    await engine.memLock;
+    assert.equal(log.inject.at(-1).sheet, '');
+    assert.match(log.inject.at(-1).memory, /Tom is taking Mira to Artifica\./);
+    assert.match(log.inject.at(-1).memory, /Tom tied Mira up at the forest camp\./);
+    assert.equal(log.gate.length, 0, 'no local check either');
+    assert.deepEqual(state.chat.filter(m => !m.is_user).map(m => m.mes), ['reply 0', 'reply 1', 'reply 2', 'To Artifica.']);
+    assert.ok(state.chat.every(m => !m.extra.goldfish?.sheet && !m.extra.goldfish?.read));
+});
+
+test('memory only: a swipe asks nothing and gets the same memory', async () => {
+    const { engine, state, log } = rig({ settings: { memoryOnly: true, read: true, swipeHelp: true }, claude: async () => { throw new Error('should not be called'); } });
+    state.memory = normalizeMemory({ chapters: [{ from: 0, to: 3, summary: 'They met at the camp.' }], facts: ['Mira guides caravans.'], through: 3 });
+    for (let i = 0; i < 3; i++) state.chat.push(user(`line ${i}`), bot(`reply ${i}`));
+    state.chat[5].swipes.push('another reply 2', 'a third reply 2');
+    await engine.beforeGenerate('swipe');
+    await engine.memLock;
+    assert.equal(log.claude.length, 0);
+    assert.equal(log.inject.length, 1);
+    assert.equal(log.inject[0].sheet, '');
+    assert.match(log.inject[0].memory, /They met at the camp\./);
+    assert.match(log.inject[0].memory, /Mira guides caravans\./);
+});
+
+test('memory only: old messages the memory covers are still cut once the chat no longer fits', () => {
+    const { engine, state } = rig({ settings: { memoryOnly: true, trimHistory: true } });
+    for (let i = 0; i < 60; i++) state.chat.push(i % 2 ? bot('b'.repeat(282)) : user('u'.repeat(282)));
+    state.memory = normalizeMemory({ chapters: [{ from: 0, to: 11, summary: 'a' }, { from: 12, to: 23, summary: 'b' }, { from: 24, to: 35, summary: 'c' }] });
+    assert.equal(engine.historyCutoff(7000), -1);
+    assert.equal(engine.historyCutoff(5000), 23);
+});
+
 test('memory: chapters are written once enough messages are old, and feed the prompt', async () => {
     const { engine, state, log } = rig({
         gate: () => false,
