@@ -22,7 +22,7 @@
 // }
 
 import { extractJson } from './json.js';
-import { normalizeSheet, renderSheet } from './sheet.js';
+import { normalizeSheet, renderSheet, renderStanding } from './sheet.js';
 import { applyEdits } from './edits.js';
 import { dueRange, dropFrom, renderMemory } from './memory.js';
 import { buildAdvance, buildCheck, buildRead, buildSummarize } from './prompts.js';
@@ -472,7 +472,11 @@ export class Engine {
         }
         const read = await reading;
         const steer = await steering;
-        this.deps.inject(renderSheet(sheet, { stale }), this.memoryText(through), read, steer);
+        // Clothes and injuries that have not changed move from the note before the reply to the
+        // top of the prompt, so they are known without being repeated in every reply.
+        const previous = sheet ? this.sheetAt(through - 1) : null;
+        const memory = [this.memoryText(through), renderStanding(sheet)].filter(Boolean).join('\n\n');
+        this.deps.inject(renderSheet(sheet, { stale, previous }), memory, read, steer);
         this.prune(through);
         if (asked) {
             // Close the activity line, without hiding what the notes had to say.

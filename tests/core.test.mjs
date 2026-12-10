@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractJson } from '../src/core/json.js';
-import { normalizeSheet, renderSheet } from '../src/core/sheet.js';
+import { normalizeSheet, renderSheet, renderStanding } from '../src/core/sheet.js';
 import { applyEdits, tidy } from '../src/core/edits.js';
 import { dueRange, dropFrom, selectChapters, renderMemory, normalizeMemory } from '../src/core/memory.js';
 import { parseGate, buildCheck, buildAdvance, buildRead } from '../src/core/prompts.js';
@@ -87,6 +87,22 @@ test('renderSheet says out loud when someone is free and empty-handed', () => {
     assert.match(text, /Mira: Position: lying down\. Restraints: none, free to move\. Holding: nothing\./);
     assert.match(text, /Just changed: the collar came off/);
     assert.equal(renderSheet(null), '');
+});
+
+test('renderSheet leaves out clothes and injuries that have not changed, renderStanding keeps them', () => {
+    const before = { place: 'diner', people: { Cade: { position: 'booth', wearing: ['hood up'] }, Judy: { position: 'booth', condition: ['sprained ankle'] } } };
+    const now = { place: 'diner', people: { Cade: { position: 'booth', wearing: ['hood up'] }, Judy: { position: 'booth', condition: ['sprained ankle', 'cut paw'] } } };
+    const text = renderSheet(now, { previous: before });
+    assert.doesNotMatch(text, /hood up/, 'an unchanged hood is not put before the reply');
+    assert.doesNotMatch(text, /sprained ankle/);
+    assert.match(text, /Judy: .*New condition: cut paw\./, 'what changed is still shown');
+    assert.match(text, /Cade: Position: booth\. Restraints: none, free to move\. Holding: nothing\./);
+    const standing = renderStanding(now);
+    assert.match(standing, /Cade: wearing hood up\./);
+    assert.match(standing, /Judy: condition: sprained ankle; cut paw\./);
+    assert.match(renderSheet(now, { previous: null }), /Wearing: hood up\./, 'the first sheet shows everything');
+    assert.match(renderSheet(now), /Wearing: hood up\./, 'without a previous sheet, everything is shown');
+    assert.equal(renderStanding({ place: 'room', people: { Mira: { position: 'bed' } } }), '');
 });
 
 test('applyEdits replaces exact text and tidies the hole', () => {
