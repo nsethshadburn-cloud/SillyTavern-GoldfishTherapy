@@ -434,6 +434,24 @@ test('memory only: old messages the memory covers are still cut once the chat no
     assert.equal(engine.historyCutoff(5000), 23);
 });
 
+test('once the cut is known, the memory sums up only the messages left out of the prompt', async () => {
+    const { engine, state, log } = rig({ settings: { memoryOnly: true, trimHistory: true, interval: 99 }, claude: async () => { throw new Error('should not be called'); } });
+    for (let i = 0; i < 60; i++) state.chat.push(i % 2 ? bot('b'.repeat(282)) : user('u'.repeat(282)));
+    state.memory = normalizeMemory({
+        facts: ['Tom is taking Mira to Artifica.'],
+        chapters: [{ from: 0, to: 11, summary: 'one' }, { from: 12, to: 23, summary: 'two' }, { from: 24, to: 35, summary: 'three' }, { from: 36, to: 47, summary: 'four' }],
+    });
+    await engine.beforeGenerate('normal');
+    assert.match(log.inject[0].memory, /- one\n- two\n- three\n- four$/, 'before the cut is known: the newest chapters');
+    const cut = engine.historyCutoff(5000);
+    assert.equal(cut, 23);
+    assert.match(engine.memoryAfterCut(cut), /Earlier in the story:\n- one\n- two$/, 'after: only the chapters about what was left out');
+    assert.equal(engine.memoryAfterCut(-1), '[Memory of this story. All of this already happened and stays true.]\nLasting facts:\n- Tom is taking Mira to Artifica.', 'the whole chat fits: the facts alone');
+
+    const off = rig({ settings: { trimHistory: false } });
+    assert.equal(off.engine.memoryAfterCut(-1), null, 'with trimming off the memory is left as injected');
+});
+
 test('memory: chapters are written once enough messages are old, and feed the prompt', async () => {
     const { engine, state, log } = rig({
         gate: () => false,

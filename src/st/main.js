@@ -67,6 +67,12 @@ function inject(sheetText, memoryText, read, steer = null) {
     injected = { sheet: sheetText || '', memory: memoryText || '', read: [read, steerText].filter(Boolean).join('\n') };
 }
 
+/** Replace just the memory note, once it is known which old messages were left out. */
+function injectMemory(memoryText) {
+    ST.setExtensionPrompt(MEMORY_KEY, memoryText || '', ST.promptTypes.IN_PROMPT, 0, false, ST.promptRoles.SYSTEM);
+    injected.memory = memoryText || '';
+}
+
 /**
  * Roughly how many tokens of chat the prompt has room for: the context SillyTavern allows, less
  * the system prompt, the card, the persona and our own notes, with some slack for what cannot be
@@ -540,7 +546,14 @@ export async function start() {
             if (real && engineSettings().enabled) warnAboutResponseLength();
             const { fixes } = await engine.beforeGenerate(kind);
             patchPromptCopies(_chat, fixes);
-            if (real) trimPromptCopies(_chat, engine.historyCutoff(chatBudget(Number(_contextSize) || 0)), kind);
+            if (real) {
+                // The room for the chat is worked out with the memory as injected. The one that
+                // replaces it is held to the same budget, and the cut leaves slack, so the chat still fits.
+                const cut = engine.historyCutoff(chatBudget(Number(_contextSize) || 0));
+                trimPromptCopies(_chat, cut, kind);
+                const memoryText = engine.memoryAfterCut?.(cut);
+                if (typeof memoryText === 'string') injectMemory(memoryText);
+            }
         } catch (error) {
             console.error(`[${NAME}] before-generate hook failed`, error);
         }

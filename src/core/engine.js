@@ -438,6 +438,7 @@ export class Engine {
             // no reply is ever changed. Nothing here waits on anything; the memory is written in the
             // background and reaches the prompt from the next reply on.
             this.said = null;
+            this.standing = '';
             this.deps.inject('', this.memoryText(through), '', null);
             this.prune(through);
             if (!redo) this.summarizeSoon();
@@ -486,7 +487,8 @@ export class Engine {
         // Clothes and injuries that have not changed move from the note before the reply to the
         // top of the prompt, so they are known without being repeated in every reply.
         const previous = sheet ? this.sheetAt(through - 1) : null;
-        const memory = [this.memoryText(through), renderStanding(sheet)].filter(Boolean).join('\n\n');
+        this.standing = renderStanding(sheet);
+        const memory = [this.memoryText(through), this.standing].filter(Boolean).join('\n\n');
         this.deps.inject(renderSheet(sheet, { stale, previous }), memory, read, steer);
         this.prune(through);
         if (asked) {
@@ -532,10 +534,25 @@ export class Engine {
         return chapters[chapters.length - 1].to;
     }
 
-    memoryText(index) {
+    memoryText(index, upTo = Infinity) {
         const s = this.deps.settings();
         const recent = this.list(index - 3, index).map(m => m.text).join('\n');
-        return renderMemory(this.deps.memory(), recent, s.memoryBudget);
+        return renderMemory(this.deps.memory(), recent, s.memoryBudget, upTo);
+    }
+
+    /**
+     * The memory note once the cut is known (`cut` from historyCutoff): the lasting facts, and
+     * summaries only of the chapters that were left out of the prompt, the newest of them first.
+     * A summary of messages the model is reading anyway only takes their room. While the whole chat
+     * fits (-1), that is the facts alone. Returns null when the cut is not ours to make (the add-on
+     * is off, or trimming is), and the memory stays as it was injected.
+     * The cut moves a chapter at a time, so this changes on the same turn the chat's start does and
+     * costs the local model's cache nothing extra.
+     */
+    memoryAfterCut(cut) {
+        const s = this.deps.settings();
+        if (!s.enabled || !s.trimHistory) return null;
+        return [renderMemory(this.deps.memory(), '', s.memoryBudget, cut), this.standing || ''].filter(Boolean).join('\n\n');
     }
 
     /** Summarize in the background; never holds up the chat. */

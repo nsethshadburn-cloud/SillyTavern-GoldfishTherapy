@@ -166,6 +166,18 @@ test('renderMemory is empty until there is something to remember', () => {
     assert.match(text, /Earlier in the story:\n- They met at the docks\./);
 });
 
+test('renderMemory can show only the chapters that end at or before a message', () => {
+    const memory = normalizeMemory({
+        facts: ['Mira owes the ferryman a favour.'],
+        chapters: [{ from: 0, to: 9, summary: 'They met at the docks.' }, { from: 10, to: 19, summary: 'They crossed the river.' }, { from: 20, to: 29, summary: 'They reached the barn.' }],
+    });
+    const cut = renderMemory(memory, '', 2000, 19);
+    assert.match(cut, /Earlier in the story:\n- They met at the docks\.\n- They crossed the river\.$/);
+    assert.doesNotMatch(cut, /barn/);
+    assert.equal(renderMemory(memory, '', 2000, -1), '[Memory of this story. All of this already happened and stays true.]\nLasting facts:\n- Mira owes the ferryman a favour.', 'nothing cut: the facts alone');
+    assert.match(renderMemory(memory, '', 30, 19), /the most recent parts\):\n- They crossed the river\.$/, 'over budget: the newest of the cut chapters');
+});
+
 test('parseGate says YES unless the answer is clearly NO', () => {
     assert.equal(parseGate('NO'), false);
     assert.equal(parseGate(' no.'), false);

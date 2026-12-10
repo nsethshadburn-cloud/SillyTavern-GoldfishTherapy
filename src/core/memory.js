@@ -68,10 +68,15 @@ export function selectChapters(chapters, _recentText, budgetChars) {
     return picked;
 }
 
-/** The memory note the local model reads. Empty string when there is nothing to say yet. */
-export function renderMemory(memory, recentText, budgetChars) {
+/**
+ * The memory note the local model reads. Empty string when there is nothing to say yet.
+ * `upTo`: only chapters that end at or before this message. Once old messages are left out of the
+ * prompt, the chapters worth showing are the ones about those; the model reads the rest itself.
+ */
+export function renderMemory(memory, recentText, budgetChars, upTo = Infinity) {
     const facts = memory.facts.slice(0, 24);
-    const chapters = selectChapters(memory.chapters, recentText, budgetChars);
+    const eligible = memory.chapters.filter(c => c.to <= upTo);
+    const chapters = selectChapters(eligible, recentText, budgetChars);
     if (!facts.length && !chapters.length) return '';
     const lines = ['[Memory of this story. All of this already happened and stays true.]'];
     if (facts.length) {
@@ -79,7 +84,7 @@ export function renderMemory(memory, recentText, budgetChars) {
         for (const f of facts) lines.push(`- ${f}`);
     }
     if (chapters.length) {
-        lines.push(chapters.length < memory.chapters.length ? 'Earlier in the story (the most recent parts):' : 'Earlier in the story:');
+        lines.push(chapters.length < eligible.length ? 'Earlier in the story (the most recent parts):' : 'Earlier in the story:');
         for (const c of chapters) lines.push(`- ${c.summary}`);
     }
     return lines.join('\n');
